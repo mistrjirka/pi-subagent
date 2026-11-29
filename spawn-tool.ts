@@ -18,6 +18,7 @@ import { createSubtreeDisplay } from "./tree-display.js";
 import type { TreeTelemetry } from "./tree-telemetry.js";
 import type { SubagentDetails } from "./types.js";
 import { spawnView } from "./views.js";
+import { readWaitHistory } from "./wait-history.js";
 import type { AgentWidget } from "./widget.js";
 
 export interface SpawnToolPorts {
@@ -161,7 +162,7 @@ export function registerSpawnTool(pi: ExtensionAPI, ports: SpawnToolPorts): void
 				});
 				// Short human-name id (max, zoe…) — the LLM-facing reference. No tree
 				// structure: agents address only ids they were given, hop by hop.
-				const agentId = registry.nextAgentId();
+				const agentId = registry.nextAgentId(readWaitHistory(ctx.sessionManager.getBranch?.() ?? []).keys());
 				let pendingQuestion: AgentQuestion | undefined;
 				const notifyQuestion = (question: AgentQuestion): void => {
 					pi.sendMessage(
@@ -462,7 +463,19 @@ export function registerSpawnTool(pi: ExtensionAPI, ports: SpawnToolPorts): void
 							// closes the blind spot where a background agent's foreground
 							// children were invisible entirely.
 							onForegroundSettled: () => {
+								registry.noteChildStarted(agent);
 								if (hasParent) tree.add(agent, "running");
+							},
+							onFinished: (completion) => {
+								const question = agent.awaitingParent ? (pendingQuestion ?? agent.pendingQuestion) : undefined;
+								const settlement = {
+									completion,
+									...(question
+										? { waitingForParent: true, question, questionAnnounced: true }
+										: { deliveredInToolResult: true }),
+								};
+								if (registry.lookup(agentId)) registry.recordSettlement(agentId, settlement);
+								else registry.noteChildSettlement(agentId, settlement);
 							},
 						},
 					});

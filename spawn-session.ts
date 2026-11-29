@@ -75,6 +75,8 @@ interface SpawnSessionHooks {
 	onForegroundSettled?(agent: SpawnSessionAgent): void;
 	/** Foreground persistent completed: caller registers + marks idle. */
 	onResident?(agent: SpawnSessionAgent): void;
+	/** Record foreground settlement before returning its tool result. */
+	onFinished?(completion: AgentCompletion): void;
 }
 
 export async function runSpawnSession(
@@ -127,6 +129,7 @@ export async function runSpawnSession(
 		const resident = (agent.persistent === true || agent.awaitingParent === true) && completion.status === "completed";
 		if (resident) hooks.onResident?.(agent);
 		else await teardown();
+		hooks.onFinished?.(completion);
 
 		return {
 			kind: "finished",

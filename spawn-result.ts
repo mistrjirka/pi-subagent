@@ -19,6 +19,7 @@ export type SpawnPresentationContext = {
 		awaitingParent?: boolean;
 		model?: string;
 		thinking?: string;
+		generation?: number;
 		getLatestRequestPerformance?(): RequestPerformance | undefined;
 	};
 	profile: string;
@@ -60,6 +61,8 @@ function baseDetails(ctx: SpawnPresentationContext): SubagentDetails {
 		treeId: ctx.treeId,
 		parentAgentId: ctx.parentAgentId,
 		agentId: ctx.agent.agentId,
+		...(ctx.recoveryId ? { recoveryId: ctx.recoveryId } : {}),
+		...(ctx.agent.generation !== undefined ? { generation: ctx.agent.generation } : {}),
 		controlDir: ctx.controlDir,
 		statusPath: ctx.statusPath,
 	};

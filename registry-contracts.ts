@@ -5,6 +5,7 @@ import type { AgentActivity } from "./event-interpret.js";
 import type { MonitoringProgress } from "./monitoring-progress.js";
 import type { AgentMessage, AgentQuestion } from "./protocol.js";
 import type { RenderEvent } from "./types.js";
+import type { WaitHistoryState } from "./wait-history.js";
 
 /** Narrow agent surface the registry needs — AgentProcess satisfies it. */
 export interface RegisteredAgent {
@@ -78,6 +79,8 @@ export interface WidgetSurface {
 }
 
 export interface AgentRegistryDeps {
+	/** Persist child lifecycle on the parent session branch, before delivery. */
+	onWaitState?: (state: WaitHistoryState) => void;
 	/** Deliver a completion notification. A passive delivery is visible and
 	 * persisted without waking another model turn. */
 	notify: (

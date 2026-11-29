@@ -3,6 +3,7 @@ import { registerParentDeliveryHooks, registerToolErrorHook } from "./parent-del
 import { registerSpawnTool } from "./spawn-tool.js";
 import { activitySummary, createSupervisionReminder } from "./supervision-reminder.js";
 import { createTreeTelemetry } from "./tree-telemetry.js";
+import { WAIT_STATE_ENTRY } from "./wait-history.js";
 /**
  * pi-subagent — spawn isolated sub‑agent pi instances + in-tree messaging.
  *
@@ -188,6 +189,14 @@ export default function (pi: ExtensionAPI) {
 	// completion policy (notify unless user-stopped; cleanup on every path),
 	// and the in-tree routing (direct children only — per-hop O(1)).
 	const registry = new AgentRegistry({
+		onWaitState: (state) => {
+			try {
+				const recoveryId = childRecoveryIds.get(state.agentId);
+				pi.appendEntry(WAIT_STATE_ENTRY, { ...state, ...(recoveryId ? { recoveryId } : {}) });
+			} catch (error) {
+				console.warn("Could not persist subagent wait state:", error);
+			}
+		},
 		notify: (agent, completion, delivery) => notifyCompletion(pi, agent, completion, delivery),
 		...(!HAS_PARENT
 			? {

@@ -40,6 +40,7 @@ import {
 } from "./registry-contracts.js";
 import { checkpointRoster, describeMessageTargets } from "./registry-roster.js";
 import { SupervisionService } from "./supervision.js";
+import { settlementHistory } from "./wait-history.js";
 
 export type {
 	AgentSettlement,
@@ -58,6 +59,7 @@ export {
 export class AgentRegistry {
 	private readonly agents = new Map<string, RegisteredAgent>();
 	private readonly notify: AgentRegistryDeps["notify"];
+	private readonly onWaitState: AgentRegistryDeps["onWaitState"];
 	private readonly getWidget: NonNullable<AgentRegistryDeps["getWidget"]>;
 	private readonly hasParent: boolean;
 	/** Latest settled turn for each id; retained so agent_wait can arrive after completion. */
@@ -86,6 +88,7 @@ export class AgentRegistry {
 
 	constructor(deps: AgentRegistryDeps) {
 		this.notify = deps.notify;
+		this.onWaitState = deps.onWaitState;
 		this.supervision = new SupervisionService({
 			lookup: (agentId) => this.agents.get(agentId),
 			remind: deps.remind ?? (() => {}),
@@ -99,7 +102,8 @@ export class AgentRegistry {
 	}
 
 	/** Allocate a unique short child name, reserving ancestor names. */
-	nextAgentId(): string {
+	nextAgentId(previous: Iterable<string> = []): string {
+		this.names.reserve(previous);
 		return this.names.next();
 	}
 
@@ -110,6 +114,21 @@ export class AgentRegistry {
 		this.deliveredParentProgress.delete(agent.agentId);
 		this.agents.set(agent.agentId, agent);
 		this.getWidget()?.add(agent, status);
+		if (status === "running") this.noteChildStarted(agent);
+	}
+
+	/** A launched foreground or background child is not a confirmed completion. */
+	noteChildStarted(agent: Pick<RegisteredAgent, "agentId" | "sessionPath">): void {
+		this.onWaitState?.({
+			agentId: agent.agentId,
+			state: "running",
+			...(agent.sessionPath ? { sessionPath: agent.sessionPath } : {}),
+		});
+	}
+
+	/** Persist a settlement without retaining a nonresident foreground child in memory. */
+	noteChildSettlement(agentId: string, settlement: AgentSettlement): void {
+		this.onWaitState?.(settlementHistory(agentId, settlement));
 	}
 
 	lookup(agentId: string): RegisteredAgent | undefined {
@@ -236,6 +255,7 @@ export class AgentRegistry {
 		// A new settlement supersedes any unannounced result from an earlier turn.
 		this.pendingAnnouncements.delete(agentId);
 		this.settlements.set(agentId, settlement);
+		this.noteChildSettlement(agentId, settlement);
 		if (this.waits.settle(agentId, settlement)) return true;
 		if (announce) {
 			if (settlement.waitingForParent && settlement.question) {
@@ -376,6 +396,7 @@ export class AgentRegistry {
 		// Invalidate before suspension: never erase a completion produced while
 		// the RPC acknowledgement is in flight.
 		this.clearSettlement(target);
+		this.noteChildStarted(agent);
 		const ok = await agent.sendMessage(text);
 		if (this.closing || this.stoppedIds.has(target)) return false;
 		if (this.agents.get(target) !== agent) return ok;
@@ -385,6 +406,10 @@ export class AgentRegistry {
 			if (priorProgressDelivered && !this.settlements.has(target)) this.deliveredParentProgress.add(target);
 			if (previous && !this.settlements.has(target) && agent.status !== "running") {
 				this.settlements.set(target, previous);
+				this.onWaitState?.({
+					...settlementHistory(target, previous),
+					...(previous.deliveredInToolResult ? { alreadyDelivered: true } : {}),
+				});
 				if (announcement) this.pendingAnnouncements.set(target, announcement);
 			}
 			return false;

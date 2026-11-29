@@ -55,6 +55,8 @@ export type SubagentDetails = {
 	/** Spawn failure reason — rendered as `start failed: <reason>` on the status line. */
 	error?: string;
 	sessionPath?: string;
+	recoveryId?: string;
+	generation?: number;
 	startedAt?: number;
 	endedAt?: number;
 	/** Latest activity (thinking/tool) for the widget — widget parity. */
@@ -74,6 +76,7 @@ export type SubagentDetails = {
  * context (verified against pi's convertToLlm).
  */
 export interface NotificationDetails {
+	generation?: number;
 	status: string;
 	taskOutcome?: "not_assessed";
 	agent_id: string;

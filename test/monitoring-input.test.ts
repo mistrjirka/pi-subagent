@@ -5,6 +5,7 @@ import { setImmediate } from "node:timers/promises";
 import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { type MonitoringPorts, registerMonitoringTools } from "../monitoring-tools.js";
 import { AgentRegistry, type RegisteredAgent } from "../registry.js";
+import { WAIT_STATE_ENTRY } from "../wait-history.js";
 
 type ToolResult = {
 	content: Array<{ type: string; text: string }>;
@@ -14,7 +15,7 @@ type ToolResult = {
 type ToolContext = {
 	mode: string;
 	ui: ExtensionUIContext;
-	sessionManager: { getSessionId: () => string };
+	sessionManager: { getSessionId: () => string; getBranch: () => unknown[] };
 	hasPendingMessages: () => boolean;
 	hasPendingUserInput?: () => boolean;
 };
@@ -30,11 +31,16 @@ type RegisteredTool = {
 };
 type EventHandler = (event: Record<string, unknown>, ctx: ToolContext) => void;
 
-function context(sessionId: string, hasPending = false, hasPendingUserInput?: boolean): ToolContext {
+function context(
+	sessionId: string,
+	hasPending = false,
+	hasPendingUserInput?: boolean,
+	history: unknown[] = [],
+): ToolContext {
 	return {
 		mode: "rpc",
 		ui: {} as ExtensionUIContext,
-		sessionManager: { getSessionId: () => sessionId },
+		sessionManager: { getSessionId: () => sessionId, getBranch: () => history },
 		hasPendingMessages: () => hasPending,
 		...(hasPendingUserInput === undefined ? {} : { hasPendingUserInput: () => hasPendingUserInput }),
 	};
@@ -120,6 +126,7 @@ function harness(t: TestContext) {
 				hasPending?: boolean;
 				hasPendingUserInput?: boolean;
 				onUpdate?: () => void;
+				history?: unknown[];
 			} = {},
 		) {
 			const tool = tools.get("agent_wait");
@@ -129,7 +136,7 @@ function harness(t: TestContext) {
 				{ agent_id: options.agentId ?? "bria", timeout_seconds: options.timeoutSeconds ?? 30 },
 				options.signal,
 				options.onUpdate,
-				context(options.sessionId ?? "parent-a", options.hasPending, options.hasPendingUserInput),
+				context(options.sessionId ?? "parent-a", options.hasPending, options.hasPendingUserInput, options.history),
 			);
 		},
 		emit,
@@ -443,4 +450,66 @@ it("full archived inspection acknowledges only the whole final output", async (t
 	assert.equal(h.registry.peekSettlement("bria")?.deliveredInToolResult, true);
 	const wait = await h.run({ timeoutSeconds: 0 });
 	assert.equal(wait.details.alreadyDelivered, true);
+});
+
+describe("agent_wait after restart", () => {
+	it("returns a persisted undelivered completion once, including parallel waits", async (t) => {
+		const h = harness(t);
+		const history = [
+			{
+				type: "custom",
+				id: "receipt",
+				customType: WAIT_STATE_ENTRY,
+				data: {
+					agentId: "bria",
+					state: "completed",
+					generation: 1,
+					output: "Verified result",
+					sessionPath: "/saved.jsonl",
+				},
+			},
+		];
+		const [a, b] = await Promise.all([h.run({ history }), h.run({ history })]);
+		assert.equal(a.content[0]?.text, "Verified result");
+		assert.equal(a.details.state, "completed");
+		assert.equal(a.isError, undefined);
+		assert.equal(b.details.alreadyDelivered, true);
+		assert.equal(b.isError, undefined);
+		assert.equal(h.transcriptReads, 0);
+		const anotherSession = await h.run({ history, sessionId: "parent-b" });
+		assert.equal(anotherSession.content[0]?.text, "Verified result");
+	});
+	it("returns an interrupted prior task instead of an unknown-child error", async (t) => {
+		const h = harness(t);
+		const history = [
+			{
+				type: "custom",
+				id: "start",
+				customType: WAIT_STATE_ENTRY,
+				data: { agentId: "bria", state: "running", recoveryId: "record", sessionPath: "/saved.jsonl" },
+			},
+		];
+		const result = await h.run({ history });
+		assert.equal(result.details.state, "interrupted");
+		assert.equal(result.details.lastKnownState, "running");
+		assert.equal(result.details.recoveryId, "record");
+		assert.equal(result.isError, undefined);
+		assert.match(result.content[0]?.text ?? "", /agent_recover/);
+		assert.equal((await h.run({ history, agentId: "unknown" })).isError, true);
+	});
+	it("acknowledges a persisted completion notification rather than replaying live cached output", async (t) => {
+		const h = harness(t);
+		const child = h.child();
+		await h.complete(child.agent, "Verified result");
+		const history = [
+			{
+				type: "custom_message",
+				customType: "subagent-notification",
+				details: { agent_id: "bria", status: "completed" },
+			},
+		];
+		const result = await h.run({ history });
+		assert.equal(result.details.alreadyDelivered, true);
+		assert.doesNotMatch(result.content[0]?.text ?? "", /Verified result/);
+	});
 });

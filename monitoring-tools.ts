@@ -13,6 +13,7 @@ import type { AgentRegistry, AgentSettlement, AgentWaitEvent, RegisteredAgent } 
 import { InspectParamsSchema, WaitParamsSchema } from "./tool-params.js";
 import type { IncrementalMonitoringTranscript } from "./transcript.js";
 import { atId } from "./views.js";
+import { historicalWaitResult, readWaitHistory } from "./wait-history.js";
 import { registerWaitInput } from "./wait-input.js";
 import { DEFAULT_WAIT_TIMEOUT_SECONDS, resolveWaitTimeoutSeconds } from "./wait-policy.js";
 
@@ -38,12 +39,14 @@ export type MonitoringPorts = {
 export function registerMonitoringTools(pi: ExtensionAPI, ports: MonitoringPorts): void {
 	const { registry, captureUi, unreadTranscript, activitySummary, toErrorResult, hasParent } = ports;
 	const waitInput = registerWaitInput(pi);
+	// Parallel historical waits may finish before either tool result is persisted.
+	const claimedReceipts = new Set<string>();
 
 	// ── agent_wait ───────────────────────────────────────
 	pi.registerTool({
 		name: "agent_wait",
 		label: "Wait for Agent",
-		description: `Wait for a direct child to settle or ask a question, or receive any child message. Accepted user input also releases the wait. Default ${DEFAULT_WAIT_TIMEOUT_SECONDS} seconds; expiry returns compact progress without stopping the child. Completion reports turn settlement, not acceptance of the task.`,
+		description: `Wait for a direct child to settle or ask a question, or receive any child message. Accepted user input also releases the wait. Default ${DEFAULT_WAIT_TIMEOUT_SECONDS} seconds; expiry returns compact progress without stopping the child. Completion reports turn settlement, not acceptance of the task. After a restart, return the recorded result or interruption state for a known child.`,
 		promptSnippet: "Wait for a background or resumed child to settle",
 		promptGuidelines: [
 			"Use agent_wait when a child's result becomes the next dependency instead of shell sleep or polling. This applies to subagents, not ordinary external processes with process/job wait mechanisms. Use completion results already delivered rather than fetching them again.",
@@ -99,9 +102,9 @@ export function registerMonitoringTools(pi: ExtensionAPI, ports: MonitoringPorts
 			} finally {
 				wait.dispose();
 			}
+			if (settlement === null && !registry.lookup(agentId)) settlement = registry.peekSettlement(agentId);
 			if (settlement === null) {
-				const live = registry.lookup(agentId);
-				if (!live) return toErrorResult(`Agent ${atId(agentId)} stopped being waitable while the wait window expired.`);
+				const live = registry.lookup(agentId)!;
 				const activity = live.getLatestActivity?.();
 				const elapsedMs = live.startedAt ? Date.now() - live.startedAt : undefined;
 				const progress = live.getMonitoringProgress?.();
@@ -126,7 +129,17 @@ export function registerMonitoringTools(pi: ExtensionAPI, ports: MonitoringPorts
 					},
 				};
 			}
-			if (!settlement) return toErrorResult(`Unknown or no-longer-waitable direct child ${atId(agentId)}.`);
+			if (!settlement) {
+				const previous = readWaitHistory(ctx.sessionManager.getBranch?.() ?? []).get(agentId);
+				if (!previous) return toErrorResult(`Unknown or no-longer-waitable direct child ${atId(agentId)}.`);
+				const key = previous.receiptId ? `${ctx.sessionManager.getSessionId()}:${previous.receiptId}` : undefined;
+				if (key && claimedReceipts.has(key)) previous.alreadyDelivered = true;
+				if (key && previous.state !== "running" && previous.state !== "waiting") {
+					claimedReceipts.add(key);
+					if (claimedReceipts.size > 1024) claimedReceipts.delete(claimedReceipts.values().next().value ?? "");
+				}
+				return historicalWaitResult(previous, !hasParent);
+			}
 			if ("kind" in settlement && settlement.kind === "other_wait") {
 				return {
 					content: [
@@ -162,15 +175,32 @@ export function registerMonitoringTools(pi: ExtensionAPI, ports: MonitoringPorts
 				};
 			}
 			const completion = settlement.completion;
-			if (settlement.deliveredInToolResult) {
+			const generation = completion.generation;
+			const delivered =
+				!settlement.deliveredInToolResult &&
+				!settlement.waitingForParent &&
+				readWaitHistory(ctx.sessionManager.getBranch?.() ?? []).get(agentId);
+			if (
+				settlement.deliveredInToolResult ||
+				(delivered &&
+					delivered.alreadyDelivered &&
+					delivered.state === completion.status &&
+					delivered.generation === generation)
+			) {
+				registry.acknowledgeSettlement(agentId, settlement);
 				return {
 					content: [
 						{
 							type: "text",
-							text: `Agent ${atId(agentId)} ${completion.status}; its result was already included in a prior tool result.`,
+							text: `Agent ${atId(agentId)} ${completion.status}; its result was already delivered in this session.`,
 						},
 					],
-					details: { agentId, state: completion.status, alreadyDelivered: true },
+					details: {
+						agentId,
+						state: completion.status,
+						alreadyDelivered: true,
+						...(generation !== undefined ? { generation } : {}),
+					},
 				};
 			}
 			if (settlement.waitingForParent && settlement.question) {
@@ -179,7 +209,7 @@ export function registerMonitoringTools(pi: ExtensionAPI, ports: MonitoringPorts
 						content: [
 							{
 								type: "text",
-								text: `Agent ${atId(agentId)} is waiting for an answer. Its question has already been queued to the parent as a priority notification; do not repeat it. Reply with agent_send kind=answer.`,
+								text: `Agent ${atId(agentId)} is waiting for an answer. Its question has already been delivered or queued to the parent; do not repeat it. Reply with agent_send kind=answer.`,
 							},
 						],
 						details: { agentId, state: "waiting", waitingForParent: true, questionAnnounced: true },
@@ -218,6 +248,7 @@ export function registerMonitoringTools(pi: ExtensionAPI, ports: MonitoringPorts
 				details: {
 					agentId,
 					state: completion.status,
+					...(generation !== undefined ? { generation } : {}),
 					taskOutcome: "not_assessed",
 					error: completion.status === "completed" ? undefined : completion.output || completion.status,
 					sessionPath: completion.sessionPath,
@@ -307,6 +338,8 @@ export function registerMonitoringTools(pi: ExtensionAPI, ports: MonitoringPorts
 						agentId,
 						state: completion.status,
 						archived: true,
+						...(deliveredWholeResult ? { alreadyDelivered: true } : {}),
+						...(completion.generation !== undefined ? { generation: completion.generation } : {}),
 						taskOutcome: "not_assessed",
 						sessionPath: completion.sessionPath,
 						transcript,
@@ -326,14 +359,15 @@ export function registerMonitoringTools(pi: ExtensionAPI, ports: MonitoringPorts
 			);
 			// A paginated activity read is not an acknowledgement of the final result.
 			// Cancel only when this page actually contains the full settled output.
-			if (
+			const deliveredWholeResult = Boolean(
 				full &&
-				settled &&
-				!settled.waitingForParent &&
-				!transcript.hasMore &&
-				settled.completion.output.trim() &&
-				transcript.text.includes(settled.completion.output)
-			) {
+					settled &&
+					!settled.waitingForParent &&
+					!transcript.hasMore &&
+					settled.completion.output.trim() &&
+					transcript.text.includes(settled.completion.output),
+			);
+			if (deliveredWholeResult && settled) {
 				registry.acknowledgeSettlement(agentId, settled);
 			}
 			const activity = agent.getLatestActivity?.();
@@ -358,6 +392,12 @@ export function registerMonitoringTools(pi: ExtensionAPI, ports: MonitoringPorts
 					label: agent.label,
 					progress,
 					state: reportedAgentState(agent),
+					...(deliveredWholeResult && settled
+						? {
+								alreadyDelivered: true,
+								...(settled.completion.generation !== undefined ? { generation: settled.completion.generation } : {}),
+							}
+						: {}),
 					taskOutcome: "not_assessed",
 					activity,
 					transcript: transcript.text,

@@ -40,6 +40,7 @@ export function maybeWriteFullOutput(agentId: string, output: string): string {
 export function completionContextContent(agent: RegisteredAgent, completion: AgentCompletion): string {
 	return JSON.stringify({
 		status: completion.status,
+		...(completion.generation !== undefined ? { generation: completion.generation } : {}),
 		taskOutcome: "not_assessed",
 		agent_id: `@${agent.agentId}`,
 		// Completion is an execution state. Task acceptance remains with the parent.
@@ -63,6 +64,7 @@ export function notifyCompletion(
 ): void {
 	const details: NotificationDetails = {
 		status: completion.status,
+		...(completion.generation !== undefined ? { generation: completion.generation } : {}),
 		taskOutcome: "not_assessed",
 		agent_id: agent.agentId,
 		label: agentTitle(agent.agentId, agent.label),

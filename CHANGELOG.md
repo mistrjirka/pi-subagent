@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 — wait recovery and focused communication
+
+- Reserve parent escalation for real blockers. Do not send unsolicited routine progress updates. Continue independently through implementation and verification.
 
 - Persist direct-child wait state in the parent session. After a restart, return a known completed result or an already-delivered receipt, and report unconfirmed work as interrupted with recovery guidance. Unknown child IDs still fail.
 - Reserve historical agent names to prevent stale references from targeting new workers.

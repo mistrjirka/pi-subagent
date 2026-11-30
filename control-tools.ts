@@ -111,13 +111,13 @@ export function registerControlTools(pi: ExtensionAPI, ports: ControlToolsPorts)
 		name: "agent_send",
 		label: "Send Message",
 		description:
-			"Send actionable instructions, requested status updates, dependencies, ownership conflicts or urgent risks to another agent.",
+			"Send actionable instructions, dependencies, ownership conflicts or urgent risks to another agent.",
 		promptSnippet: ports.hasParent ? "Coordinate with your parent or a known agent" : "Steer or answer a direct child",
 		promptGuidelines: [
 			"Send actionable follow-up instructions to a running or idle agent; its context is intact.",
-			"Send requested status updates here, then continue the assignment. Otherwise send only actionable coordination; keep routine discoveries and unsolicited progress in your own context.",
+			"Work silently by default. Send only when the recipient must act, an urgent risk needs attention, or the parent explicitly requests status. Do not send routine progress, successful checks, acknowledgements or completion summaries. Continue the assignment after sending unless paused.",
 			...(ports.hasParent
-				? ["Use ask_parent for a blocking decision; use agent_send for requested updates, actionable coordination or urgent risk."]
+				? ["Use ask_parent for a blocking decision."]
 				: []),
 			...(ports.canManageChildren !== false
 				? ["For a waiting child, use agent_send kind=answer to that exact id. Ordinary instructions do not wake it."]

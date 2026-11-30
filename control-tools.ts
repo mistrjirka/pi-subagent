@@ -111,13 +111,13 @@ export function registerControlTools(pi: ExtensionAPI, ports: ControlToolsPorts)
 		name: "agent_send",
 		label: "Send Message",
 		description:
-			"Send actionable instructions, dependencies, ownership conflicts or urgent risks to another agent. Do not send routine progress or completion summaries.",
+			"Send actionable instructions, requested status updates, dependencies, ownership conflicts or urgent risks to another agent.",
 		promptSnippet: ports.hasParent ? "Coordinate with your parent or a known agent" : "Steer or answer a direct child",
 		promptGuidelines: [
 			"Send actionable follow-up instructions to a running or idle agent; its context is intact.",
-			"Before sending, identify what the recipient needs to do differently before you can finish. If no action is needed, continue independently and include the evidence in your final result. Do not send routine discoveries, status, successful tests, acknowledgements or completion summaries.",
+			"Send requested status updates here, then continue the assignment. Otherwise send only actionable coordination; keep routine discoveries and unsolicited progress in your own context.",
 			...(ports.hasParent
-				? ["Use ask_parent for a blocking decision; use agent_send for actionable coordination or urgent risk."]
+				? ["Use ask_parent for a blocking decision; use agent_send for requested updates, actionable coordination or urgent risk."]
 				: []),
 			...(ports.canManageChildren !== false
 				? ["For a waiting child, use agent_send kind=answer to that exact id. Ordinary instructions do not wake it."]
@@ -229,10 +229,10 @@ ${ports.registry.describeMessageTargets(target)}`
 			name: "ask_parent",
 			label: "Ask Parent",
 			description:
-				"Escalate a blocker to the requested outcome when resolving it requires a material clarification, non-obvious diagnosis, or implementation decision from the immediate spawning agent. The current turn yields and this same context resumes when the parent answers.",
-			promptSnippet: "Escalate a blocker that needs parent clarification, diagnosis, or a material decision",
+				"Request a material decision or missing information that only the parent can resolve. The current turn yields and this same context resumes when the parent answers.",
+			promptSnippet: "Request missing parent input that blocks completion",
 			promptGuidelines: [
-				"Use ask_parent for material ambiguity or missing information that blocks the requested outcome, or when unexpected evidence blocks that outcome and resolving it requires non-obvious diagnosis or a material decision; make routine implementation decisions, obvious local fixes, and simple direct alternatives yourself.",
+				"Investigate and resolve problems within your assigned scope. Use ask_parent only when parent input is necessary to proceed and no independent assigned work remains.",
 				"Include the smallest safe reproduction or exact reproduction steps (or why reproduction is unsafe/impractical), the decisive evidence, what requirement or route it blocks or invalidates, and the specific decision/question for the parent.",
 				"Use the escalation only to resolve that blocker; do not broaden the artifact, add adjacent behavior, or raise its engineering scale.",
 				"After ask_parent succeeds, stop work and end the turn. Do not continue on an assumption. The parent will answer this same resident context with agent_send kind=answer.",

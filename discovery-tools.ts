@@ -28,12 +28,12 @@ export function registerDiscoveryTools(pi: ExtensionAPI, ports: DiscoveryToolsPo
 		name: "agent_list",
 		label: "List Direct Agents",
 		description:
-			"Read-only list of running, waiting, resident/idle and recently finished direct child agents in this Pi process. Use after compaction or when an agent id is uncertain. " +
+			"Read-only list of running, waiting, resident/idle and recently finished direct child agents in this Pi process. Use before spawning when an appropriate idle implementer may already exist, after compaction or when an agent id is uncertain. " +
 			(ports.recovery
 				? "After a Pi restart use agent_recover for saved persistent sessions instead."
 				: "Only current-process children are available.") +
 			"",
-		promptSnippet: "Rediscover current direct child agents and their states after context compaction",
+		promptSnippet: "Find idle agents for reuse and rediscover direct children after context compaction",
 		parameters: DiscoveryParamsSchema,
 		async execute(_callId, raw) {
 			const requested = raw.limit;

@@ -80,8 +80,8 @@ export function registerSpawnTool(pi: ExtensionAPI, ports: SpawnToolPorts): void
 				"Profile/settings choose model and thinking; the spawn call cannot impose budgets, tool restrictions, or a timeout.",
 			promptSnippet: `Delegate to a configured agent (${ports.spawnableSummary})`,
 			promptGuidelines: [
-				"Prefer reusing an idle implementer with relevant context, including for a new related task. Use agent_list if needed, assign the new task with agent_send kind=instruction, and obtain its result before acceptance. Spawn fresh when no suitable worker exists or fresh context, independence, or parallel work offers a clear advantage.",
-				"Set persistent: true for implementers likely to handle follow-up or related tasks, so their context remains available after completion.",
+				"Before spawning an implementer, check known idle implementers (call agent_list if uncertain). Prefer agent_send kind=instruction to assign the next task or resume work in the same context. Spawn fresh only if no suitable idle implementer exists or fresh context, independence, or parallel work offers a clear advantage.",
+				"Implementers stay resident by default. Omit persistent or set it to true to preserve their context after completion. Use persistent: false only for intentionally disposable work.",
 				"Choose an exact configured agent name. Unknown agents fail; there is no fallback role.",
 				"Address prompt to the selected child. Include its task, scope, constraints, evidence and required result. Keep parent-only launch decisions out; preserve requirements such as independently checking earlier conclusions or avoiding a rejected approach.",
 				"Nested delegation is explicit: a sub-agent can spawn only names listed in its allowed_subagents profile field.",
@@ -117,7 +117,7 @@ export function registerSpawnTool(pi: ExtensionAPI, ports: SpawnToolPorts): void
 						},
 						isError: true,
 					};
-				const { profile, runtimeProfile, label, task, runInBackground, resolved } = decision;
+				const { profile, runtimeProfile, label, task, runInBackground, persistent, resolved } = decision;
 				let recoveryId = decision.recoveryId;
 				const resumeSessionPath = decision.resumeSessionPath;
 
@@ -224,9 +224,9 @@ export function registerSpawnTool(pi: ExtensionAPI, ports: SpawnToolPorts): void
 					taskSummary: task,
 					sessionDir: sessionDir,
 					resumeSessionPath,
-					// Resident after completion (idle, zero token) — explicit opt-in.
-					persistent: params.persistent === true || Boolean(params.resume_id),
-					...(recovery && (params.persistent || params.resume_id)
+					// The spawn plan owns the residency decision for both the process and recovery.
+					persistent,
+					...(recovery && persistent
 						? {
 								onSessionReady: (sessionPath: string) => {
 									if (recoveryId) {

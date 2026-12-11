@@ -12,7 +12,13 @@ const agent = {
 	sourcePath: "/fixture/explore.md",
 };
 const services: SpawnCoordinatorServices = {
-	discoverProfiles: () => ({ profiles: new Map([["explore", agent]]), warnings: [] }),
+	discoverProfiles: () => ({
+		profiles: new Map([
+			["explore", agent],
+			["implementer", { ...agent, name: "implementer" }],
+		]),
+		warnings: [],
+	}),
 	resolveProfile: (profile) => ({ ...profile }),
 	resolveModel: () => ({ model: "test/working" }),
 };
@@ -39,7 +45,25 @@ describe("schema-derived spawn policy", () => {
 		if (result.kind !== "ready") return;
 		assert.equal(result.task, "inspect source");
 		assert.equal(result.runInBackground, true);
+		assert.equal(result.persistent, false);
 		assert.equal(result.resolved.model, "test/working");
+	});
+
+	it("keeps implementers resident by default and respects an explicit opt-out", () => {
+		for (const [agent, persistent, expected] of [
+			["implementer", undefined, true],
+			["implementer", false, false],
+			["implementer", true, true],
+			["explore", undefined, false],
+			["explore", true, true],
+		] as const) {
+			const plan = coordinator().prepare(
+				{ agent, prompt: "new task", ...(persistent === undefined ? {} : { persistent }) },
+				ctx,
+			);
+			assert.equal(plan.kind, "ready");
+			if (plan.kind === "ready") assert.equal(plan.persistent, expected);
+		}
 	});
 
 	it("enforces foreground-only nested execution", () => {
@@ -89,6 +113,7 @@ describe("schema-derived spawn policy", () => {
 		);
 		assert.equal(accepted.kind, "ready");
 		if (accepted.kind === "ready") {
+			assert.equal(accepted.persistent, true);
 			assert.equal(accepted.recoveryId, "saved");
 			assert.equal(accepted.resumeSessionPath, "/fixture/saved.jsonl");
 		}

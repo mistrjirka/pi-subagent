@@ -21,6 +21,7 @@ export type SpawnPlan = {
 	label: string;
 	task: string;
 	runInBackground: boolean;
+	persistent: boolean;
 	resolved: ResolvedModel;
 	recoveryId?: string;
 	resumeSessionPath?: string;
@@ -129,6 +130,7 @@ export class SpawnCoordinator {
 			label,
 			task,
 			runInBackground,
+			persistent: Boolean(params.resume_id) || (params.persistent ?? profile.name === "implementer"),
 			resolved,
 			...(recoveryId ? { recoveryId } : {}),
 			...(resumeSessionPath ? { resumeSessionPath } : {}),

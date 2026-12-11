@@ -21,7 +21,7 @@ for (const role of ["leaf", "delegating", "root"] as const) {
 					getActiveTools() { return active; }, setActiveTools(names) { active = names; }
 				});
 				for (const start of starts) await start();
-				console.log(JSON.stringify({ active, names: tools.map(t => t.name), spawnGuidelines: tools.find(t => t.name === "agent_spawn")?.promptGuidelines ?? [], sendGuidelines: tools.find(t => t.name === "agent_send")?.promptGuidelines ?? [], recoveryGuidelines: tools.find(t => t.name === "agent_recover")?.promptGuidelines ?? [] }));
+				console.log(JSON.stringify({ active, names: tools.map(t => t.name), spawnGuidelines: tools.find(t => t.name === "agent_spawn")?.promptGuidelines ?? [], sendDescription: tools.find(t => t.name === "agent_send")?.description ?? "", sendSnippet: tools.find(t => t.name === "agent_send")?.promptSnippet ?? "", sendGuidelines: tools.find(t => t.name === "agent_send")?.promptGuidelines ?? [], recoveryGuidelines: tools.find(t => t.name === "agent_recover")?.promptGuidelines ?? [] }));
 			`;
 			const run = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
 				encoding: "utf8",
@@ -40,20 +40,24 @@ for (const role of ["leaf", "delegating", "root"] as const) {
 				active: string[];
 				names: string[];
 				spawnGuidelines: string[];
+				sendDescription: string;
+				sendSnippet: string;
 				sendGuidelines: string[];
 				recoveryGuidelines: string[];
 			};
 			assert.ok(result.active.includes("read"));
+			assert.equal(result.sendDescription.includes("Start a new assignment or resume work"), delegates);
+			assert.equal(result.sendSnippet.includes("without losing context"), delegates);
 			assert.equal(
-				result.spawnGuidelines.some((rule) => rule.includes("Prefer reusing an idle implementer")),
+				result.spawnGuidelines.some((rule) => rule.includes("Before spawning an implementer")),
 				delegates,
 			);
 			assert.equal(
-				result.spawnGuidelines.some((rule) => rule.includes("Set persistent: true")),
+				result.spawnGuidelines.some((rule) => rule.includes("Implementers stay resident by default")),
 				delegates,
 			);
 			assert.equal(
-				result.sendGuidelines.some((rule) => rule.includes("new related task")),
+				result.sendGuidelines.some((rule) => rule.includes("new assignment")),
 				delegates,
 			);
 			if (role === "root") {

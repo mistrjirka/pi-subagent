@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.5 — reuse existing implementers by default
+
+- Keep implementers resident and recoverable by default, with explicit opt-out. Make agent_send clearly describe starting a new assignment with existing context.
+
 ## 0.6.4 — prefer reusing implementers
 
 - Prefer persistent implementers with relevant context for new related assignments and follow-ups. Explain when fresh or parallel agents are appropriate.

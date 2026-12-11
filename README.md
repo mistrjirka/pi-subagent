@@ -291,7 +291,7 @@ Parameters:
 - `agent` — exact configured profile name.
 - `prompt` — concrete task. The stable role prompt comes from the profile.
 - `label` — optional UI label; defaults to the profile name.
-- `persistent` — keep the same child context resident after completion.
+- `persistent` — keep the same child context resident after completion. Defaults to true for implementers, false for other profiles. Use `false` for intentionally disposable implementers.
 - `run_in_background` — root-only execution choice. Omitted or `true` detaches and returns an agent id; `false` waits in foreground. Nested spawns are always foreground.
 - `resume_id` — root-only recovery id returned by `agent_recover` for the same project, branch, role and model. Requires a **new prompt** and keeps the restored child persistent.
 
@@ -312,7 +312,7 @@ Persistent children now leave a small, private recovery record under
 It stores the project path, Git branch, profile, model, label and **existing**
 child session path. The conversation stays in `subagent-sessions/*.jsonl`.
 No prompts, credentials or transcripts are copied into the recovery record.
-Only workers started with `persistent: true` get recovery records.
+Only persistent workers get recovery records, including implementers kept resident by default.
 
 If Pi quits or restarts, the old worker process exits but its session survives.
 When you reopen the **same project and branch**, list recorded sessions:
@@ -344,8 +344,8 @@ A deliberate `agent_stop` permanently retires the recovery id. A dead parent
 leaves a reclaimable lease, and normal session shutdown releases its lease.
 
 Recovery never resumes unfinished edits or starts a model automatically.
-A parent must decide that the old task boundary still applies and include any
-new requirements. Existing contexts created **before this version** have no
+A parent must decide that the saved context remains useful and provide the current
+task, including new requirements and acceptance criteria. Existing contexts created **before this version** have no
 recovery records. Reuse saves exploration context, but may trigger compaction
 for large histories. Do not use one recovery id concurrently in two Pi sessions.
 

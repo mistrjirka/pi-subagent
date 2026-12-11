@@ -109,16 +109,22 @@ export function registerControlTools(pi: ExtensionAPI, ports: ControlToolsPorts)
 	// ── agent_send ──────────────────────────────────────
 	pi.registerTool({
 		name: "agent_send",
-		label: "Send Message",
-		description: "Send actionable instructions, dependencies, ownership conflicts or urgent risks to another agent.",
-		promptSnippet: ports.hasParent ? "Coordinate with your parent or a known agent" : "Steer or answer a direct child",
+		label: ports.canManageChildren !== false ? "Assign / Resume Agent" : "Send Message",
+		description:
+			ports.canManageChildren !== false
+				? "Start a new assignment or resume work on an existing agent with its full existing context. An idle agent starts a new turn; a running agent receives steering. Prefer this over agent_spawn for suitable idle implementers."
+				: "Send actionable instructions, dependencies, ownership conflicts or urgent risks to another agent.",
+		promptSnippet:
+			ports.canManageChildren !== false
+				? "Assign a new task or resume an existing agent without losing context"
+				: "Coordinate with your parent or a known agent",
 		promptGuidelines: [
 			"Send actionable follow-up instructions to a running or idle agent; its context is intact.",
 			"Work silently by default. Send only when the recipient must act, an urgent risk needs attention, or the parent explicitly requests status. Do not send routine progress, successful checks, acknowledgements or completion summaries. Continue the assignment after sending unless paused.",
 			...(ports.hasParent ? ["Use ask_parent for a blocking decision."] : []),
 			...(ports.canManageChildren !== false
 				? [
-						"Assign a new related task to a suitable idle implementer with kind=instruction, stating the new goal, scope and acceptance criteria.",
+						"Use kind=instruction (the default) to wake a completed, idle resident implementer for a new assignment. Include the new goal, scope and acceptance criteria; the prior conversation and code knowledge remain available. Then use agent_wait or its completion notification to obtain the new result, not the previous result.",
 						"For a waiting child, use agent_send kind=answer to that exact id. Ordinary instructions do not wake it.",
 					]
 				: []),

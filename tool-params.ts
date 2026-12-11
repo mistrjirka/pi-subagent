@@ -35,7 +35,7 @@ const SpawnBaseFields = {
 	persistent: Type.Optional(
 		Type.Boolean({
 			description:
-				"If true, keep the child resident after it completes so the same context can be resumed with agent_send.",
+				"Keep the child resident after completion for new tasks through agent_send. Defaults to true for implementer, false for other profiles. Set false for disposable work. Recovered agents remain resident.",
 		}),
 	),
 };

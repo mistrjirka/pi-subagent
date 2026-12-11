@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3 — delegation accountability
+
+- Make user-facing acceptance the main agent's responsibility and require delegating children to own their assigned outcomes.
+
 ## 0.6.2 — telemetry recovery under disk pressure
 
 - Remove failed atomic status-write temporary files while retaining the last good status.

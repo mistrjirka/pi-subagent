@@ -86,10 +86,12 @@ export function registerSpawnTool(pi: ExtensionAPI, ports: SpawnToolPorts): void
 				"If a child returns a question, answer that same resident child with agent_send kind=answer instead of starting a replacement.",
 				...(!hasParent
 					? [
+							"You are responsible for the result you deliver to the user. Subagents help you, but delegating work never transfers your responsibility. Verify the integrated result against the user's actual requirements, resolve material gaps, and disclose unverified or blocked parts before claiming completion.",
 							"Resolve recovery before spawning. Omit resume_id when a fresh context is required. Otherwise use agent_recover after a restart and resume only a matching project, branch, role and task. The prompt is a new instruction, not a launch command.",
 							"Choose foreground/background with the tool field. Several independent spawns may run concurrently.",
 						]
 					: [
+							"You remain responsible for your assigned outcome, including delegated work. Verify that helpers' results satisfy your assignment, resolve in-scope gaps, and report remaining limitations to your parent.",
 							"Nested spawns are foreground. Issue independent tool calls together when their work does not interfere.",
 						]),
 			],

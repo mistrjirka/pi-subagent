@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 
-for (const delegates of [false, true]) {
-	it(`registers and exposes the actual ${delegates ? "delegating" : "leaf"} child tool contract`, () => {
+for (const role of ["leaf", "delegating", "root"] as const) {
+	const delegates = role !== "leaf";
+	it(`registers and exposes the actual ${role} tool contract`, () => {
 		const dir = mkdtempSync(join(tmpdir(), "child-tool-contract-"));
 		try {
 			const script = `
@@ -27,16 +28,23 @@ for (const delegates of [false, true]) {
 				env: {
 					...process.env,
 					PI_CODING_AGENT_DIR: dir,
-					PI_SUBAGENT_AGENT_ID: "child",
+					PI_SUBAGENT_AGENT_ID: role === "root" ? "" : "child",
 					PI_SUBAGENT_PROFILE: "implementer",
 					PI_SUBAGENT_ALLOWED_SUBAGENTS: JSON.stringify(delegates ? ["explore"] : []),
-					PI_SUBAGENT_TOOL_GROUPS: '["discovery"]',
+					PI_SUBAGENT_TOOL_GROUPS: role === "root" ? "" : '["discovery"]',
 				},
 				timeout: 15_000,
 			});
 			assert.equal(run.status, 0, run.stderr);
 			const result = JSON.parse(run.stdout) as { active: string[]; names: string[]; spawnGuidelines: string[] };
 			assert.ok(result.active.includes("read"));
+			if (role === "root") {
+				assert.ok(result.names.includes("agent_spawn"));
+				assert.ok(
+					result.spawnGuidelines.some((rule) => rule.includes("responsible for the result you deliver to the user")),
+				);
+				return;
+			}
 			assert.ok(result.active.includes("memory_read"));
 			assert.ok(result.active.includes("codegraph_search"));
 			assert.ok(!result.active.includes("web_search"));
@@ -46,6 +54,10 @@ for (const delegates of [false, true]) {
 			assert.equal(result.active.includes("agent_spawn"), delegates);
 			assert.ok(!result.spawnGuidelines.join(" ").includes("agent_recover"));
 			assert.ok(!result.spawnGuidelines.join(" ").includes("resume_id"));
+			assert.equal(
+				result.spawnGuidelines.some((rule) => rule.includes("responsible for your assigned outcome")),
+				delegates,
+			);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

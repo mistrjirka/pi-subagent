@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2 — telemetry recovery under disk pressure
+
+- Remove failed atomic status-write temporary files while retaining the last good status.
+- Retry event stream creation and writes on quota and disk-full errors with bounded buffering. Roll back partial appends before retrying.
+- Stop retrying when the bridge is disposed, and preserve the existing file permissions and permanent-error behavior.
+
 ## 0.6.1 — wait recovery and focused communication
 
 - Reserve parent escalation for real blockers. Do not send unsolicited routine progress updates. Continue independently through implementation and verification.

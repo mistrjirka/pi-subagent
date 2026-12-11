@@ -110,8 +110,14 @@ function mkdirPrivate(directory: string): void {
 function atomicJson(filePath: string, value: unknown): void {
 	mkdirPrivate(path.dirname(filePath));
 	const tmp = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
-	fs.writeFileSync(tmp, `${JSON.stringify(value)}\n`, { mode: 0o600 });
-	fs.renameSync(tmp, filePath);
+	try {
+		fs.writeFileSync(tmp, `${JSON.stringify(value)}\n`, { mode: 0o600 });
+		fs.renameSync(tmp, filePath);
+	} finally {
+		// A quota/full-disk failure may have created an empty or partial file.
+		// Never accumulate one orphan per heartbeat or remove the last good snapshot.
+		try { fs.unlinkSync(tmp); } catch {}
+	}
 }
 
 function readJson(filePath: string): Record<string, unknown> | undefined {
@@ -172,8 +178,8 @@ export class ExternalControlBridge {
 
 	/**
 	 * Append one mapped stream record to `events.jsonl` (coalesced; see writer
-	 * rules in the file header contract). Never throws; a failed boundary
-	 * write disables further event writes without affecting the agent run.
+	 * rules in the file header contract). Never throws; temporary storage failures
+	 * are retried within a bounded buffer without affecting the agent run.
 	 */
 	appendEvents(event: AgentEvent): void {
 		const observation = this.telemetry.observe(event);
@@ -206,6 +212,7 @@ export class ExternalControlBridge {
 
 	cleanup(): void {
 		this.stopPolling();
+		this.eventWriter.close();
 		try {
 			fs.rmSync(this.controlDir, { recursive: true, force: true });
 		} catch {}

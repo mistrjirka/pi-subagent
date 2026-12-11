@@ -2,8 +2,8 @@
  * Bounded append-only child stream writer.
  *
  * Owns file creation, assistant-message boundaries, event coalescing,
- * cap enforcement and delayed flush. It never changes child lifecycle or
- * publishes status, and all I/O failures remain best effort.
+ * cap enforcement, delayed flush and bounded retries under storage pressure.
+ * It never changes child lifecycle or publishes status, and all I/O failures remain best effort.
  */
 import * as fs from "node:fs";
 import type { AgentEvent } from "./event-interpret.js";
@@ -86,6 +86,13 @@ export interface ChildStreamLine {
 const EVENTS_CAP_BYTES = 2 * 1024 * 1024;
 const EVENTS_FLUSH_MS = 250;
 const EVENTS_BUFFER_BYTES = 4 * 1024;
+const STORAGE_RETRY_MS = 1_000;
+const MAX_EXTRA_BUFFERED_BYTES = 256 * 1024;
+
+function isStoragePressure(error: unknown): boolean {
+	const code = (error as NodeJS.ErrnoException | undefined)?.code;
+	return code === "ENOSPC" || code === "EDQUOT";
+}
 
 export class ChildEventWriter {
 	private seq = 0;
@@ -98,6 +105,8 @@ export class ChildEventWriter {
 	private lastFlush = Date.now();
 	private flushTimer: NodeJS.Timeout | undefined;
 	private eventsWritable = true;
+	private eventsCreated = false;
+	private retryAt = 0;
 	private readonly eventsCap: number;
 	private readonly flushInterval: number;
 	private readonly maxBuffered: number;
@@ -136,6 +145,7 @@ export class ChildEventWriter {
 		// Flush when the kind (or blockId) changes so a reader never sees a
 		// stale open block interleaved with a new one.
 		if (this.buf.length > 0 && key !== this.bufKey) this.flush();
+		if (!this.eventsWritable) return;
 		this.seq += 1;
 		const line: ChildStreamLine = {
 			v: 1,
@@ -154,6 +164,12 @@ export class ChildEventWriter {
 		};
 		const serialized = `${JSON.stringify(line)}\n`;
 		const bytes = Buffer.byteLength(serialized, "utf8");
+		// Bound memory even if the quota stays exhausted. Prefer retaining the
+		// complete pending stream rather than silently losing text inside a turn.
+		if (this.retryAt && this.bufBytes + bytes > this.eventsCap + MAX_EXTRA_BUFFERED_BYTES) {
+			this.close();
+			return;
+		}
 		this.buf.push({ line: serialized, kind: record.kind, bytes });
 		this.bufBytes += bytes;
 		this.bufKey = key;
@@ -172,50 +188,69 @@ export class ChildEventWriter {
 			clearTimeout(this.flushTimer);
 			this.flushTimer = undefined;
 		}
-		if (this.buf.length === 0 || !this.eventsWritable) {
-			if (!this.eventsWritable) {
-				this.buf = [];
-				this.bufBytes = 0;
-				this.bufKey = "";
-			}
+		if (this.buf.length === 0 || !this.eventsWritable) return;
+		if (Date.now() < this.retryAt) {
+			this.scheduleFlush();
 			return;
 		}
-		// Apply the 2 MB cap line-by-line at write time against the projected
-		// total, so the file never grows past the cap; thinking/text past it are
-		// dropped while tool lines in the same flush still land.
+		if (!this.eventsCreated) {
+			this.createEventsFile();
+			if (!this.eventsCreated) {
+				this.scheduleFlush();
+				return;
+			}
+		}
+		// Apply the text cap against bytes actually written, not attempted.
 		let chunk = "";
 		let bytes = 0;
 		for (const entry of this.buf) {
 			if (
 				(entry.kind === "thinking" || entry.kind === "text") &&
 				this.fileBytes + bytes + entry.bytes >= this.eventsCap
-			) {
-				continue;
-			}
+			) continue;
 			chunk += entry.line;
 			bytes += entry.bytes;
 		}
-		this.buf = [];
-		this.bufBytes = 0;
-		this.bufKey = "";
-		this.lastFlush = Date.now();
-		if (!chunk) return;
 		try {
-			const fd = fs.openSync(this.eventsPath, fs.constants.O_WRONLY | fs.constants.O_APPEND | openNoFollow());
-			try {
-				fs.writeSync(fd, chunk);
-			} finally {
-				fs.closeSync(fd);
+			if (chunk) {
+				const fd = fs.openSync(this.eventsPath, fs.constants.O_WRONLY | fs.constants.O_APPEND | openNoFollow());
+				try {
+					const stat = fs.fstatSync(fd);
+					if (!stat.isFile()) throw new Error("Child stream is not a regular file");
+					try {
+						// writeFileSync completes short writes; undo a partial failed append
+						// before retry so the JSONL stream never contains duplicated fragments.
+						fs.writeFileSync(fd, chunk);
+					} catch (error) {
+						try {
+							if (fs.fstatSync(fd).size !== stat.size) fs.ftruncateSync(fd, stat.size);
+						} catch {
+							this.close();
+						}
+						throw error;
+					}
+				} finally {
+					fs.closeSync(fd);
+				}
 			}
 			this.fileBytes += bytes;
-		} catch {
-			// Boundary write failed (removed dir, permissions, …) — stop writing
-			// events; the agent run and status.json are unaffected.
-			this.eventsWritable = false;
+			this.buf = [];
+			this.bufBytes = 0;
+			this.bufKey = "";
+			this.lastFlush = Date.now();
+			this.retryAt = 0;
+		} catch (error) {
+			if (this.eventsWritable && isStoragePressure(error) && this.bufBytes <= this.eventsCap + MAX_EXTRA_BUFFERED_BYTES) {
+				this.retryAt = Date.now() + STORAGE_RETRY_MS;
+				this.scheduleFlush();
+			} else {
+				// Permissions, a removed/replaced file, or failed rollback must fail closed.
+				this.close();
+			}
 		}
 	}
 
-	/** Create the stream file empty: O_APPEND|O_CREAT|O_EXCL|O_NOFOLLOW, 0600. */
+	/** Create once, with exclusive creation and no symlink following. */
 	private createEventsFile(): void {
 		try {
 			const fd = fs.openSync(
@@ -223,20 +258,28 @@ export class ChildEventWriter {
 				fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_APPEND | openNoFollow(),
 				0o600,
 			);
+			try { fs.fchmodSync(fd, 0o600); } catch { /* Best effort on non-POSIX filesystems. */ }
 			fs.closeSync(fd);
-			try {
-				fs.chmodSync(this.eventsPath, 0o600);
-			} catch {
-				// Best effort on filesystems without POSIX modes.
-			}
-		} catch {
-			this.eventsWritable = false;
+			this.eventsCreated = true;
+		} catch (error) {
+			if (isStoragePressure(error)) this.retryAt = Date.now() + STORAGE_RETRY_MS;
+			else this.close();
 		}
 	}
 
+	close(): void {
+		this.eventsWritable = false;
+		if (this.flushTimer) clearTimeout(this.flushTimer);
+		this.flushTimer = undefined;
+		this.buf = [];
+		this.bufBytes = 0;
+		this.bufKey = "";
+	}
+
 	private scheduleFlush(): void {
-		if (this.flushTimer || this.buf.length === 0) return;
-		const wait = Math.max(0, this.flushInterval - (Date.now() - this.lastFlush));
+		if (!this.eventsWritable || this.flushTimer || this.buf.length === 0) return;
+		const now = Date.now();
+		const wait = Math.max(0, this.flushInterval - (now - this.lastFlush), this.retryAt - now);
 		this.flushTimer = setTimeout(() => {
 			this.flushTimer = undefined;
 			this.flush();

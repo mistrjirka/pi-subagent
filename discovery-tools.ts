@@ -56,7 +56,7 @@ export function registerDiscoveryTools(pi: ExtensionAPI, ports: DiscoveryToolsPo
 			promptSnippet: "Find recoverable persistent child contexts after a Pi restart",
 			promptGuidelines: [
 				"Check recoverable agents after a Pi restart unless a fresh context was explicitly requested. Omit resume_id to start fresh.",
-				"Reuse only when the role, project, Git branch, and task acceptance boundary still match. An old transcript is context, not proof that its changes still exist.",
+				"Reuse only when role, project and Git branch match and prior context is relevant to the current assignment. A new related task is valid; state its own acceptance criteria. An old transcript is context, not proof that its changes still exist.",
 				"Do not resume a worker already active in another Pi process. Supply the fresh goal, changed requirements and current code state as the new spawn prompt.",
 			],
 			parameters: DiscoveryParamsSchema,

@@ -80,6 +80,8 @@ export function registerSpawnTool(pi: ExtensionAPI, ports: SpawnToolPorts): void
 				"Profile/settings choose model and thinking; the spawn call cannot impose budgets, tool restrictions, or a timeout.",
 			promptSnippet: `Delegate to a configured agent (${ports.spawnableSummary})`,
 			promptGuidelines: [
+				"Prefer reusing an idle implementer with relevant context, including for a new related task. Use agent_list if needed, assign the new task with agent_send kind=instruction, and obtain its result before acceptance. Spawn fresh when no suitable worker exists or fresh context, independence, or parallel work offers a clear advantage.",
+				"Set persistent: true for implementers likely to handle follow-up or related tasks, so their context remains available after completion.",
 				"Choose an exact configured agent name. Unknown agents fail; there is no fallback role.",
 				"Address prompt to the selected child. Include its task, scope, constraints, evidence and required result. Keep parent-only launch decisions out; preserve requirements such as independently checking earlier conclusions or avoiding a rejected approach.",
 				"Nested delegation is explicit: a sub-agent can spawn only names listed in its allowed_subagents profile field.",
@@ -87,7 +89,7 @@ export function registerSpawnTool(pi: ExtensionAPI, ports: SpawnToolPorts): void
 				...(!hasParent
 					? [
 							"You are responsible for the result you deliver to the user. Subagents help you, but delegating work never transfers your responsibility. Verify the integrated result against the user's actual requirements, resolve material gaps, and disclose unverified or blocked parts before claiming completion.",
-							"Resolve recovery before spawning. Omit resume_id when a fresh context is required. Otherwise use agent_recover after a restart and resume only a matching project, branch, role and task. The prompt is a new instruction, not a launch command.",
+							"Resolve recovery before spawning. Omit resume_id when a fresh context is required. Otherwise use agent_recover after a restart and resume only a matching project, branch and role with useful context for the current task. The prompt is a new instruction, not a launch command.",
 							"Choose foreground/background with the tool field. Several independent spawns may run concurrently.",
 						]
 					: [

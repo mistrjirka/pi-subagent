@@ -110,21 +110,21 @@ export function registerControlTools(pi: ExtensionAPI, ports: ControlToolsPorts)
 	pi.registerTool({
 		name: "agent_send",
 		label: "Send Message",
-		description:
-			"Send actionable instructions, dependencies, ownership conflicts or urgent risks to another agent.",
+		description: "Send actionable instructions, dependencies, ownership conflicts or urgent risks to another agent.",
 		promptSnippet: ports.hasParent ? "Coordinate with your parent or a known agent" : "Steer or answer a direct child",
 		promptGuidelines: [
 			"Send actionable follow-up instructions to a running or idle agent; its context is intact.",
 			"Work silently by default. Send only when the recipient must act, an urgent risk needs attention, or the parent explicitly requests status. Do not send routine progress, successful checks, acknowledgements or completion summaries. Continue the assignment after sending unless paused.",
-			...(ports.hasParent
-				? ["Use ask_parent for a blocking decision."]
-				: []),
+			...(ports.hasParent ? ["Use ask_parent for a blocking decision."] : []),
 			...(ports.canManageChildren !== false
-				? ["For a waiting child, use agent_send kind=answer to that exact id. Ordinary instructions do not wake it."]
+				? [
+						"Assign a new related task to a suitable idle implementer with kind=instruction, stating the new goal, scope and acceptance criteria.",
+						"For a waiting child, use agent_send kind=answer to that exact id. Ordinary instructions do not wake it.",
+					]
 				: []),
 			...(ports.canManageChildren !== false
 				? [
-						"Messages are snapshots. Check newer evidence before correcting a child; steer only for actionable blockers, scope drift or coordination.",
+						"Messages are snapshots. Check newer evidence before correcting a running child; steer running work only for actionable blockers, scope drift or coordination.",
 					]
 				: []),
 			"Do not echo a child’s tool output or transient pi-lens warning. Only forward a current, verified, still-actionable diagnostic using kind=diagnostic with concrete evidence. Identical findings to the same child are deduplicated for ten minutes.",

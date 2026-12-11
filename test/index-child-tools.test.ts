@@ -21,7 +21,7 @@ for (const role of ["leaf", "delegating", "root"] as const) {
 					getActiveTools() { return active; }, setActiveTools(names) { active = names; }
 				});
 				for (const start of starts) await start();
-				console.log(JSON.stringify({ active, names: tools.map(t => t.name), spawnGuidelines: tools.find(t => t.name === "agent_spawn")?.promptGuidelines ?? [] }));
+				console.log(JSON.stringify({ active, names: tools.map(t => t.name), spawnGuidelines: tools.find(t => t.name === "agent_spawn")?.promptGuidelines ?? [], sendGuidelines: tools.find(t => t.name === "agent_send")?.promptGuidelines ?? [], recoveryGuidelines: tools.find(t => t.name === "agent_recover")?.promptGuidelines ?? [] }));
 			`;
 			const run = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
 				encoding: "utf8",
@@ -36,10 +36,29 @@ for (const role of ["leaf", "delegating", "root"] as const) {
 				timeout: 15_000,
 			});
 			assert.equal(run.status, 0, run.stderr);
-			const result = JSON.parse(run.stdout) as { active: string[]; names: string[]; spawnGuidelines: string[] };
+			const result = JSON.parse(run.stdout) as {
+				active: string[];
+				names: string[];
+				spawnGuidelines: string[];
+				sendGuidelines: string[];
+				recoveryGuidelines: string[];
+			};
 			assert.ok(result.active.includes("read"));
+			assert.equal(
+				result.spawnGuidelines.some((rule) => rule.includes("Prefer reusing an idle implementer")),
+				delegates,
+			);
+			assert.equal(
+				result.spawnGuidelines.some((rule) => rule.includes("Set persistent: true")),
+				delegates,
+			);
+			assert.equal(
+				result.sendGuidelines.some((rule) => rule.includes("new related task")),
+				delegates,
+			);
 			if (role === "root") {
 				assert.ok(result.names.includes("agent_spawn"));
+				assert.ok(result.recoveryGuidelines.some((rule) => rule.includes("A new related task is valid")));
 				assert.ok(
 					result.spawnGuidelines.some((rule) => rule.includes("responsible for the result you deliver to the user")),
 				);

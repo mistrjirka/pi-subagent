@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4 — prefer reusing implementers
+
+- Prefer persistent implementers with relevant context for new related assignments and follow-ups. Explain when fresh or parallel agents are appropriate.
+
 ## 0.6.3 — delegation accountability
 
 - Make user-facing acceptance the main agent's responsibility and require delegating children to own their assigned outcomes.

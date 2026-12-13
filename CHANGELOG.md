@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.6 — preserve background wait capability
+
+- Keep `bash_wait` available in restricted child tool profiles so background commands can be awaited without polling.
+
 ## 0.6.5 — reuse existing implementers by default
 
 - Keep implementers resident and recoverable by default, with explicit opt-out. Make agent_send clearly describe starting a new assignment with existing context.

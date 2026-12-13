@@ -13,6 +13,11 @@ const tools = [
 	"read",
 	"write",
 	"bash",
+	"bash_wait",
+	"bash_tasks",
+	"bash_output",
+	"bash_watch",
+	"bash_kill",
 	"code",
 	"session_search",
 	"memory_search",
@@ -41,6 +46,9 @@ describe("configured child tool exposure", () => {
 		assert.ok(selected.includes("codegraph_search"));
 		assert.ok(selected.includes("special"));
 		assert.ok(selected.includes("session_search"));
+		for (const name of ["bash_wait", "bash_tasks", "bash_output", "bash_watch", "bash_kill"]) {
+			assert.ok(selected.includes(name), `Child must retain ${name}`);
+		}
 		assert.ok(selected.includes("agent_send"));
 		assert.ok(selected.includes("agent_wait"));
 		assert.ok(!selected.includes("mcp__godot_ai"));

@@ -16,6 +16,7 @@ const REQUIRED = new Set([
 	"write",
 	"code",
 	"bash_watch",
+	"bash_wait",
 	"bash_output",
 	"bash_tasks",
 	"bash_kill",

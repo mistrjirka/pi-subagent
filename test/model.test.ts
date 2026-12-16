@@ -46,10 +46,24 @@ describe("resolveModel", () => {
 			{ provider: "opencode-go", id: "muse-ember-1.1" },
 			{ provider: "opencode", id: "muse-ember-1.1-free" },
 		]);
-		for (const spec of ["opencode-go/muse-ember-1.1", "opencode-go/muse-ember-1.1-free", "opencode/muse-ember-1.1-free"]) {
+		for (const spec of [
+			"opencode-go/muse-ember-1.1",
+			"opencode-go/muse-ember-1.1-free",
+			"opencode/muse-ember-1.1-free",
+		]) {
 			assert.equal(resolveModel(models, fallback, spec).model, spec);
 		}
 		assert.equal(resolveModel(models, fallback, "muse-ember-1.1").model, "opencode-go/muse-ember-1.1");
+	});
+
+	it("rejects other providers and variants for a saved selection", () => {
+		const models = stubRegistry([
+			{ provider: "opencode-go", id: "muse-ember-1.1-preview" },
+			{ provider: "opencode", id: "muse-ember-1.1" },
+		]);
+		const result = resolveModel(models, fallback, "opencode-go/muse-ember-1.1", true);
+		assert.equal(result.model, undefined);
+		assert.ok(result.error?.includes("opencode-go/muse-ember-1.1"));
 	});
 
 	it("does not substitute a free variant when the paid ID is missing", () => {

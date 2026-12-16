@@ -65,6 +65,7 @@ interface SettingsFile {
 
 export interface ResolvedAgentProfile extends AgentProfile {
 	resolvedModel?: string;
+	exactModel?: boolean;
 	resolvedThinking?: string;
 	resolvedToolGroups?: string[];
 }
@@ -324,12 +325,10 @@ export function resolveAgentProfile(profile: AgentProfile, cwd: string): Resolve
 		throw new Error(`${profile.name}: ${toolOwner.toolGroupsError}`);
 	}
 	const resolvedToolGroups = toolOwner?.toolGroups;
-	const resolvedModel =
-		projectAgent?.model ??
-		globalAgent?.model ??
-		profile.model ??
-		projectSettings.defaults?.model ??
-		globalSettings.defaults?.model;
+	const modelOwner = overrides.find((owner) => owner?.model !== undefined);
+	const resolvedModel = modelOwner?.model;
+	// PiTTy saves full registry IDs. Profile shorthand remains available in agent files.
+	const exactModel = modelOwner !== profile && resolvedModel?.includes("/");
 	const thinkingOwner = overrides.find(
 		(owner) => owner && (owner.thinking !== undefined || ("thinkingError" in owner && owner.thinkingError)),
 	);
@@ -340,6 +339,7 @@ export function resolveAgentProfile(profile: AgentProfile, cwd: string): Resolve
 	return {
 		...profile,
 		...(resolvedModel ? { resolvedModel } : {}),
+		...(exactModel ? { exactModel } : {}),
 		...(resolvedThinking ? { resolvedThinking } : {}),
 		...(resolvedToolGroups !== undefined ? { resolvedToolGroups } : {}),
 	};

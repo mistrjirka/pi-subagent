@@ -39,6 +39,7 @@ export function resolveModel(
 	registry: ModelRegistry,
 	fallback: ModelLite | undefined | null,
 	originalModel?: string,
+	exactOnly = false,
 ): ResolvedModel {
 	const fallbackStr = fallback ? `${fallback.provider}/${fallback.id}` : undefined;
 
@@ -63,6 +64,9 @@ export function resolveModel(
 	// Registry order can put a deprecated variant before the selected model.
 	const exact = available.find((m) => (!providerHint || m.provider === providerHint) && m.id === modelName);
 	if (exact) return { model: `${exact.provider}/${exact.id}` };
+
+	if (exactOnly)
+		return { error: `Configured model "${originalModel}" is unavailable. Choose another model in subagent settings.` };
 
 	const normProvider = providerHint && normalize(providerHint);
 	const normalized = available.find(

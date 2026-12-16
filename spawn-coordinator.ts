@@ -102,7 +102,12 @@ export class SpawnCoordinator {
 		const runInBackground = shouldRunInBackground(this.options.hasParent, params.run_in_background);
 		const task = params.prompt?.trim();
 		if (!task) return reject("`prompt` is required.");
-		const resolved = this.services.resolveModel(ctx.modelRegistry, ctx.model, runtimeProfile.resolvedModel);
+		const resolved = this.services.resolveModel(
+			ctx.modelRegistry,
+			ctx.model,
+			runtimeProfile.resolvedModel,
+			runtimeProfile.exactModel,
+		);
 		if (resolved.error) {
 			return reject(resolved.error, resolved.error, runInBackground ? { runInBackground: true, label } : {});
 		}

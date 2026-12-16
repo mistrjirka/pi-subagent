@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.7
+
+- Honor the full provider and model ID in subagent settings. Report an unavailable selection instead of silently choosing another variant.
+
 ## 0.6.6 — preserve background wait capability
 
 - Keep `bash_wait` available in restricted child tool profiles so background commands can be awaited without polling.

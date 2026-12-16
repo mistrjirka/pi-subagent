@@ -105,6 +105,7 @@ describe("agent profile discovery", () => {
 		assert.ok(profile);
 		const resolved = resolveAgentProfile(profile, cwd);
 		assert.equal(resolved.resolvedModel, "global/model");
+		assert.equal(resolved.exactModel, true);
 		assert.equal(resolved.resolvedThinking, "high");
 	});
 

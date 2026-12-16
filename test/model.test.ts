@@ -40,6 +40,23 @@ describe("resolveModel", () => {
 		assert.equal(r.error, undefined);
 	});
 
+	it("prefers exact IDs over earlier variants and provider prefixes", () => {
+		const models = stubRegistry([
+			{ provider: "opencode-go", id: "muse-ember-1.1-free" },
+			{ provider: "opencode-go", id: "muse-ember-1.1" },
+			{ provider: "opencode", id: "muse-ember-1.1-free" },
+		]);
+		for (const spec of ["opencode-go/muse-ember-1.1", "opencode-go/muse-ember-1.1-free", "opencode/muse-ember-1.1-free"]) {
+			assert.equal(resolveModel(models, fallback, spec).model, spec);
+		}
+		assert.equal(resolveModel(models, fallback, "muse-ember-1.1").model, "opencode-go/muse-ember-1.1");
+	});
+
+	it("does not substitute a free variant when the paid ID is missing", () => {
+		const models = stubRegistry([{ provider: "opencode-go", id: "muse-ember-1.1-free" }]);
+		assert.ok(resolveModel(models, fallback, "opencode-go/muse-ember-1.1").error);
+	});
+
 	it("resolves model name without provider", () => {
 		const r = resolveModel(registry, fallback, "gemini-2.0-flash");
 		assert.equal(r.model, "google/gemini-2.0-flash");

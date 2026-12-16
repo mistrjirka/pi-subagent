@@ -31,7 +31,7 @@ interface ModelLite {
 }
 
 /**
- * Resolve `originalModel` against `registry`, falling back to `fallback` (parent model) on no match.
+ * Resolve `originalModel` against `registry`, inheriting the parent model only for an omitted spec.
  *
  * `fallback` is the parent's `Model`-shaped object or undefined; we format it as `provider/id`.
  */
@@ -60,11 +60,21 @@ export function resolveModel(
 	}
 	const normModel = normalize(modelName);
 
-	const matches = (m: ModelLite) =>
-		normalize(`${m.provider}/${m.id}`).includes(normModel) || normalize(m.id).includes(normModel);
+	// Registry order can put a deprecated variant before the selected model.
+	const exact = available.find((m) => (!providerHint || m.provider === providerHint) && m.id === modelName);
+	if (exact) return { model: `${exact.provider}/${exact.id}` };
 
-	if (providerHint) {
-		const normProvider = normalize(providerHint);
+	const normProvider = providerHint && normalize(providerHint);
+	const normalized = available.find(
+		(m) => (!normProvider || normalize(m.provider) === normProvider) && normalize(m.id) === normModel,
+	);
+	if (normalized) return { model: `${normalized.provider}/${normalized.id}` };
+
+	const matches = (m: ModelLite) =>
+		normalize(m.id) !== `${normModel}-free` &&
+		(normalize(`${m.provider}/${m.id}`).includes(normModel) || normalize(m.id).includes(normModel));
+
+	if (normProvider) {
 		for (const m of available) {
 			if (normalize(m.provider).includes(normProvider) && matches(m)) {
 				return { model: `${m.provider}/${m.id}` };

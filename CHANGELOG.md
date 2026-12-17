@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.8
+
+- Condense subagent guidance for delegation, recovery and supervision. Tool names, parameters and defaults stay unchanged.
+
 ## 0.6.7
 
 - Honor the full provider and model ID in subagent settings. Report an unavailable selection instead of silently choosing another variant.

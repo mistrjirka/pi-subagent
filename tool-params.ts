@@ -3,12 +3,10 @@ import { type Static, Type } from "typebox";
 import { DEFAULT_WAIT_TIMEOUT_SECONDS } from "./wait-policy.js";
 
 const SpawnAgentField = Type.String({
-	description:
-		'Exact name of a configured agent profile: a bundled profile (explore, implementer, debugging-duck by default, plus extended profiles when builtinAgents is "all") or a custom profile from ~/.pi/agent/agents or .pi/agents.',
+	description: "Exact available profile name. Unknown names fail.",
 });
 const SpawnPromptField = Type.String({
-	description:
-		"Instructions to the selected child: task, scope, constraints, evidence, and required result. Exclude parent-only directions about selecting, starting, resuming, or configuring this child. Its standing role comes from the profile.",
+	description: "Child task, scope, constraints, evidence and required result. Exclude launch instructions.",
 });
 const SpawnLabelField = Type.Optional(
 	Type.String({ description: "Optional short UI label. Defaults to the agent profile name." }),
@@ -35,21 +33,19 @@ const SpawnBaseFields = {
 	persistent: Type.Optional(
 		Type.Boolean({
 			description:
-				"Keep the child resident after completion for new tasks through agent_send. Defaults to true for implementer, false for other profiles. Set false for disposable work. Recovered agents remain resident.",
+				"Keep resident for agent_send. Defaults true for implementers, false otherwise. Recovered agents stay resident.",
 		}),
 	),
 };
 const SpawnRootFields = {
 	run_in_background: Type.Optional(
 		Type.Boolean({
-			description:
-				"Root-only execution choice. Omitted/true returns immediately in background; false waits in foreground. Nested agents are always foreground.",
+			description: "Root defaults to background. False waits. Nested calls always wait.",
 		}),
 	),
 	resume_id: Type.Optional(
 		Type.String({
-			description:
-				"Recovery id from agent_recover for the same project, Git branch, and role. Loads the saved child transcript and sends this prompt as a NEW turn; it never replays work automatically.",
+			description: "Matching project, branch and role from agent_recover. Starts a new turn with saved context.",
 		}),
 	),
 };
@@ -82,8 +78,7 @@ export const InspectParamsSchema = Type.Object({
 		Type.Integer({
 			minimum: 1,
 			maximum: 30,
-			description:
-				"Maximum number of unread child conversation messages to return in this page. Defaults to 8 for recent, 12 for full; older detail remains available via full.",
+			description: "Unread page size. Defaults to 8 recent or 12 full.",
 		}),
 	),
 });

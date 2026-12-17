@@ -15,7 +15,7 @@ import type { IncrementalMonitoringTranscript } from "./transcript.js";
 import { atId } from "./views.js";
 import { historicalWaitResult, readWaitHistory } from "./wait-history.js";
 import { registerWaitInput } from "./wait-input.js";
-import { DEFAULT_WAIT_TIMEOUT_SECONDS, resolveWaitTimeoutSeconds } from "./wait-policy.js";
+import { resolveWaitTimeoutSeconds } from "./wait-policy.js";
 
 type ErrorToolResult = {
 	content: Array<{ type: "text"; text: string }>;
@@ -46,15 +46,14 @@ export function registerMonitoringTools(pi: ExtensionAPI, ports: MonitoringPorts
 	pi.registerTool({
 		name: "agent_wait",
 		label: "Wait for Agent",
-		description: `Wait for a direct child to settle or ask a question, or receive any child message. Accepted user input also releases the wait. Default ${DEFAULT_WAIT_TIMEOUT_SECONDS} seconds; expiry returns compact progress without stopping the child. Completion reports turn settlement, not acceptance of the task. After a restart, return the recorded result or interruption state for a known child.`,
+		description: `Wait for a direct child to settle or ask a question, or receive any child message. Accepted user input also releases the wait. Expiry reports progress without stopping the child. Completion reports turn settlement, not acceptance of the task. After a restart, return the recorded result or interruption state for a known child.`,
 		promptSnippet: "Wait for a background or resumed child to settle",
 		promptGuidelines: [
-			"Use agent_wait when a child's result becomes the next dependency instead of shell sleep or polling. This applies to subagents, not ordinary external processes with process/job wait mechanisms. Use completion results already delivered rather than fetching them again.",
-			"For supervision, keep a 150-second wait window. Compare new evidence with the assigned scope and last correction to check whether the child is making real progress. Inspect or steer for a concrete blocker, scope drift, repeated failure or necessary coordination; stop when needed. On timeout, agent_wait reports compact progress, not a transcript. Use agent_inspect only to resolve a problem or decision. If progress remains aligned, wait again without reassurance messages, document updates, or repeated audits. A timeout or long-running command alone is not a stall.",
-			`Default wait: ${DEFAULT_WAIT_TIMEOUT_SECONDS} seconds. timeout_seconds: 0 returns an immediate live snapshot.`,
-			"If agent_wait returns an ask_parent question, answer that same child with agent_send kind=answer. Wait again only when its resumed result is needed.",
-			"If agent_wait returns an ordinary message from any child, handle it immediately. The child remains running. Reply with agent_send if needed, then resume supervision.",
-			"If agent_wait ends because new user input arrived, handle that input before waiting again. Child agents continue in the background.",
+			"Use agent_wait for needed child results, never shell polling. Use completion results already delivered. Use process/job wait for external commands.",
+			"Keep the default window. Compare evidence with assigned scope and last correction. If making real progress, wait again without reassurance messages, document updates, or repeated audits. For a concrete blocker, scope drift, repeated failure or coordination, inspect or steer. Stop if needed. A timeout or long-running command alone is not a stall.",
+			"Answer ask_parent on the same child via agent_send kind=answer. Wait again only if needed.",
+			"Handle ordinary child messages immediately, reply if needed, then resume supervision. The child keeps running.",
+			"Handle new user input before waiting again. Children continue.",
 		],
 		parameters: WaitParamsSchema,
 
@@ -265,12 +264,11 @@ export function registerMonitoringTools(pi: ExtensionAPI, ports: MonitoringPorts
 	pi.registerTool({
 		name: "agent_inspect",
 		label: "Inspect Agent",
-		description:
-			"Read a direct child's state, tracked edited files and compact recent evidence (default). Set mode=full for detailed evidence or mode=diagnostics for persisted context metadata. Recent previews never acknowledge final delivery. Does not stop or steer the child.",
+		description: "Inspect direct child state, edited files and evidence without steering or acknowledging completion.",
 		promptSnippet: "Inspect recent child evidence or a full unread transcript page",
 		promptGuidelines: [
-			"Use agent_inspect when supervision needs more evidence than the compact wait status. Recent mode skips thinking and echoed instructions, shortens tool arguments and results, and starts with the newest unread evidence.",
-			"Use mode=full only when the compact recent evidence is insufficient. It has a separate unread transcript page cursor, so compact inspection never consumes full evidence.",
+			"Recent inspection shows newest unread evidence with shortened calls and results, excluding reasoning and echoed instructions.",
+			"Use full only for missing detail. Its unread cursor is independent.",
 		],
 		parameters: InspectParamsSchema,
 

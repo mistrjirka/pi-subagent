@@ -80,20 +80,17 @@ export function registerSpawnTool(pi: ExtensionAPI, ports: SpawnToolPorts): void
 				"Profile/settings choose model and thinking; the spawn call cannot impose budgets, tool restrictions, or a timeout.",
 			promptSnippet: `Delegate to a configured agent (${ports.spawnableSummary})`,
 			promptGuidelines: [
-				"Before spawning an implementer, check known idle implementers (call agent_list if uncertain). Prefer agent_send kind=instruction to assign the next task or resume work in the same context. Spawn fresh only if no suitable idle implementer exists or fresh context, independence, or parallel work offers a clear advantage.",
-				"Implementers stay resident by default. Omit persistent or set it to true to preserve their context after completion. Use persistent: false only for intentionally disposable work.",
-				"Choose an exact configured agent name. Unknown agents fail; there is no fallback role.",
-				"Address prompt to the selected child. Include its task, scope, constraints, evidence and required result. Keep parent-only launch decisions out; preserve requirements such as independently checking earlier conclusions or avoiding a rejected approach.",
-				"Nested delegation is explicit: a sub-agent can spawn only names listed in its allowed_subagents profile field.",
-				"If a child returns a question, answer that same resident child with agent_send kind=answer instead of starting a replacement.",
+				"Before spawning an implementer, prefer a suitable idle one via agent_send (check agent_list if unsure). Start fresh for independence, parallel work, fresh context or no match.",
+				"Implementers stay resident by default. Use persistent=false for disposable tasks.",
+				"Preserve constraints such as independent review and rejected approaches.",
+				"Nested delegation requires a profile listed in allowed_subagents.",
 				...(!hasParent
 					? [
-							"You are responsible for the result you deliver to the user. Subagents help you, but delegating work never transfers your responsibility. Verify the integrated result against the user's actual requirements, resolve material gaps, and disclose unverified or blocked parts before claiming completion.",
-							"Resolve recovery before spawning. Omit resume_id when a fresh context is required. Otherwise use agent_recover after a restart and resume only a matching project, branch and role with useful context for the current task. The prompt is a new instruction, not a launch command.",
-							"Choose foreground/background with the tool field. Several independent spawns may run concurrently.",
+							"You are responsible for the result you deliver to the user. Verify integration, close gaps and disclose limitations.",
+							"Run independent spawns concurrently when useful.",
 						]
 					: [
-							"You remain responsible for your assigned outcome, including delegated work. Verify that helpers' results satisfy your assignment, resolve in-scope gaps, and report remaining limitations to your parent.",
+							"You are responsible for your assigned outcome. Verify helpers, fix gaps and report limitations to your parent.",
 							"Nested spawns are foreground. Issue independent tool calls together when their work does not interfere.",
 						]),
 			],

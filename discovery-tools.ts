@@ -51,13 +51,12 @@ export function registerDiscoveryTools(pi: ExtensionAPI, ports: DiscoveryToolsPo
 		pi.registerTool({
 			name: "agent_recover",
 			label: "Recover Agent Context",
-			description:
-				"List previous persistent subagent transcripts that can be resumed in the current project and Git branch. Read-only; never starts a child. To continue one, pass its recovery id to agent_spawn.resume_id with a fresh scoped prompt.",
+			description: "List recoverable persistent transcripts for this project and branch. Read only.",
 			promptSnippet: "Find recoverable persistent child contexts after a Pi restart",
 			promptGuidelines: [
-				"Check recoverable agents after a Pi restart unless a fresh context was explicitly requested. Omit resume_id to start fresh.",
-				"Reuse only when role, project and Git branch match and prior context is relevant to the current assignment. A new related task is valid; state its own acceptance criteria. An old transcript is context, not proof that its changes still exist.",
-				"Do not resume a worker already active in another Pi process. Supply the fresh goal, changed requirements and current code state as the new spawn prompt.",
+				"After restart check agent_recover before spawning unless fresh context is requested. Omit resume_id for fresh work.",
+				"Match role and relevant context. A new related task is valid. Verify old changes and give current state, updated goal and acceptance criteria.",
+				"Never resume an agent active in another Pi process.",
 			],
 			parameters: DiscoveryParamsSchema,
 			async execute(_callId, raw, _signal, _onUpdate, ctx) {

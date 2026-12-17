@@ -42,8 +42,8 @@ export function registerControlTools(pi: ExtensionAPI, ports: ControlToolsPorts)
 				"Stop a running or idle child and remove its resident process. Existing file changes remain. Deliberate stops suppress the completion notification.",
 			promptSnippet: "Stop a running or idle sub-agent",
 			promptGuidelines: [
-				"Steer recoverable scope mistakes with agent_send. Use agent_stop when execution must end; inspect existing changes before deciding whether a replacement is needed.",
-				"Stop a persistent agent when you no longer need it — an idle agent still holds a resident process until stopped.",
+				"Steer recoverable mistakes via agent_send. If execution must end, stop and inspect changes before replacement.",
+				"Stop unneeded residents, even idle ones consume a process.",
 			],
 			parameters: StopParamsSchema,
 
@@ -119,22 +119,17 @@ export function registerControlTools(pi: ExtensionAPI, ports: ControlToolsPorts)
 				? "Assign a new task or resume an existing agent without losing context"
 				: "Coordinate with your parent or a known agent",
 		promptGuidelines: [
-			"Send actionable follow-up instructions to a running or idle agent; its context is intact.",
-			"Work silently by default. Send only when the recipient must act, an urgent risk needs attention, or the parent explicitly requests status. Do not send routine progress, successful checks, acknowledgements or completion summaries. Continue the assignment after sending unless paused.",
+			"Send only actionable coordination, urgent risks or requested status. Skip routine updates and acknowledgments. Continue unless paused.",
 			...(ports.hasParent ? ["Use ask_parent for a blocking decision."] : []),
 			...(ports.canManageChildren !== false
 				? [
-						"Use kind=instruction (the default) to wake a completed, idle resident implementer for a new assignment. Include the new goal, scope and acceptance criteria; the prior conversation and code knowledge remain available. Then use agent_wait or its completion notification to obtain the new result, not the previous result.",
-						"For a waiting child, use agent_send kind=answer to that exact id. Ordinary instructions do not wake it.",
+						"Use kind=instruction for a new assignment on an idle implementer. Include goal, scope and acceptance criteria. Wait for the new result.",
+						"Only kind=answer wakes a child waiting for its parent.",
 					]
 				: []),
-			...(ports.canManageChildren !== false
-				? [
-						"Messages are snapshots. Check newer evidence before correcting a running child; steer running work only for actionable blockers, scope drift or coordination.",
-					]
-				: []),
-			"Do not echo a child’s tool output or transient pi-lens warning. Only forward a current, verified, still-actionable diagnostic using kind=diagnostic with concrete evidence. Identical findings to the same child are deduplicated for ten minutes.",
-			"Use kind=urgent for safety violations, destructive scope mistakes, or immediate cross-owner conflicts. Urgent steering is never deduplicated.",
+			...(ports.canManageChildren !== false ? ["Check newer evidence before steering a running child."] : []),
+			"Send only verified actionable diagnostics with fresh evidence, never raw output or transient warnings. Duplicates suppressed for ten minutes.",
+			"Use urgent for safety, destructive mistakes or immediate ownership conflicts. Never deduplicated.",
 		],
 		parameters: buildSendParamsSchema(ports.hasParent),
 

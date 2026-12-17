@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.9
+
+- Resume completed direct children by name with `agent_send`. The root reopens the saved transcript and waits for the new result. Explicitly stopped agents stay stopped.
+
 ## 0.6.8
 
 - Condense subagent guidance for delegation, recovery and supervision. Tool names, parameters and defaults stay unchanged.

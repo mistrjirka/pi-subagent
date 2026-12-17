@@ -163,3 +163,12 @@ describe("persistent subagent recovery metadata", () => {
 		f.store.suspendAll();
 	});
 });
+
+it("never imports a stopped child or another project's transcript", () => {
+	const f = fixture();
+	const state = { agentId: "arke", profile: "explore", sessionPath: f.file, state: "stopped" as const };
+	assert.equal(f.store.completedChild(state, f.cwd), undefined);
+	fs.writeFileSync(f.file, JSON.stringify({ type: "session", cwd: f.root }));
+	assert.throws(() => f.store.completedChild({ ...state, state: "completed" }, f.cwd), /another project/);
+	assert.equal(f.store.list(f.cwd).length, 0);
+});

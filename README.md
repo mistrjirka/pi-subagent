@@ -299,11 +299,11 @@ Nested agents do not get `run_in_background`; their parent waits for them direct
 
 When `pi-one-round-compaction` 0.4.4+ is installed, a checkpoint also captures a small snapshot of direct active children. It includes their `@id`, running/waiting/idle state, label, and brief task preview. This roster is counted against the same post-compaction token target. No full child conversations or tool results are copied. The snapshot can become stale after compaction, so use `agent_list` to refresh it.
 
-### `agent_list` (current Pi process, including after compaction)
+### `agent_list`
 
 Call `agent_list` with `{}` to list running, waiting, resident/idle, and recently finished *direct* children with their agent IDs. This is read-only and does not inspect their conversations, start a worker, or consume a queued result. Use it after a context compaction or when the parent no longer remembers which agents are active. A parent compaction does **not** stop its children; it only replaces older parent conversation history.
 
-After the parent Pi process exits or restarts, the live roster is gone. Use `agent_recover` instead to find recorded `persistent: true` child sessions in the same project and Git branch. Nonpersistent exited workers cannot be recovered.
+The root also lists completed children saved on the current session branch after restart. Use `agent_send` with the original name and a new instruction to reopen the saved transcript, including for nonpersistent children. Use `agent_recover` to find persistent sessions outside this conversation. Explicitly stopped agents stay stopped.
 
 ### `agent_recover` (root-only, after a restart)
 

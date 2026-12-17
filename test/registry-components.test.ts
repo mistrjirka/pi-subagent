@@ -64,6 +64,6 @@ describe("extracted registry services", () => {
 		const text = describeMessageTargets(children, settled, "kim");
 		assert.match(text, /@kim finished/);
 		assert.match(text, /@ari/);
-		assert.match(text, /cannot receive agent_send/);
+		assert.match(text, /agent_send kind=instruction/);
 	});
 });

@@ -33,7 +33,7 @@ export function checkpointRoster(
 /**
  * Compact direct-child address book for a failed agent_send.
  * Running and resident children are deliverable; exited children are
- * inspectable but cannot be resumed. Never advertise descendants.
+ * inspectable and may have saved context. Never advertise descendants.
  */
 export function describeMessageTargets(
 	agents: ReadonlyMap<string, RegisteredAgent>,
@@ -46,7 +46,7 @@ export function describeMessageTargets(
 	const targetSettlement = settlements.get(target);
 	const targetNote =
 		!agents.has(target) && targetSettlement
-			? `@${target} finished (${targetSettlement.completion.status}); its process exited and cannot receive agent_send. `
+			? `@${target} finished (${targetSettlement.completion.status}); its process exited. `
 			: "";
 	const available = active.slice(0, limit).map((agent) => {
 		const state = agent.awaitingParent
@@ -61,6 +61,6 @@ export function describeMessageTargets(
 		targetNote +
 		`Deliverable direct children: ${available.join(", ") || "none"}${active.length > limit ? ` (+${active.length - limit} more)` : ""}. ` +
 		`Finished/exited: ${completed.join(", ") || "none"}${ended.length > limit ? ` (+${ended.length - limit} more)` : ""}. ` +
-		"Use agent_inspect on a finished child to read its result. To continue work after it exited, spawn a new child; only resident children accept agent_send."
+		"Use agent_inspect on a finished child to read its result. At the root, use agent_send kind=instruction to reopen a completed child with saved context."
 	);
 }

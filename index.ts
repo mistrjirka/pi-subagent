@@ -260,7 +260,7 @@ export default function (pi: ExtensionAPI) {
 		registerChildToolSelection(pi, toolGroupsFromEnvironment(process.env.PI_SUBAGENT_TOOL_GROUPS), managesChildren);
 	if (managesChildren) registerDiscoveryTools(pi, { registry, recovery, toErrorResult });
 
-	registerSpawnTool(pi, {
+	const resumeCompleted = registerSpawnTool(pi, {
 		hasParent: HAS_PARENT,
 		allowedSubagents: ALLOWED_SUBAGENTS,
 		parentAgentId: MY_AGENT_ID,
@@ -291,6 +291,7 @@ export default function (pi: ExtensionAPI) {
 		});
 
 	registerControlTools(pi, {
+		...(resumeCompleted ? { resumeCompleted } : {}),
 		canManageChildren: managesChildren,
 		registry,
 		agentId: MY_AGENT_ID,

@@ -1,5 +1,5 @@
 /** Tool registration for stop, direct messaging, and ask_parent. */
-import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { QUESTION_STATUS_KEY } from "./event-interpret.js";
 import type { MessageRouteResult } from "./message-router.js";
 import type { AgentMessage, AgentQuestion } from "./protocol.js";
@@ -8,6 +8,14 @@ import { AskParentParamsSchema, buildSendParamsSchema, StopParamsSchema } from "
 import { atId, sendView, stopView } from "./views.js";
 
 export interface ControlToolsPorts {
+	resumeCompleted?: (
+		target: string,
+		message: string,
+		signal: AbortSignal | undefined,
+		ctx: ExtensionContext,
+	) => Promise<
+		{ content: { type: "text"; text: string }[]; details: Record<string, unknown>; isError?: boolean } | undefined
+	>;
 	registry: Pick<
 		AgentRegistry,
 		| "lookup"
@@ -112,7 +120,7 @@ export function registerControlTools(pi: ExtensionAPI, ports: ControlToolsPorts)
 		label: ports.canManageChildren !== false ? "Assign / Resume Agent" : "Send Message",
 		description:
 			ports.canManageChildren !== false
-				? "Start a new assignment or resume work on an existing agent with its full existing context. An idle agent starts a new turn; a running agent receives steering. Prefer this over agent_spawn for suitable idle implementers."
+				? "Start a new assignment or resume work on an existing agent with its full existing context. At the root an instruction reopens a completed child from its saved session. An idle agent starts a new turn; a running agent receives steering. Prefer this over agent_spawn for suitable idle implementers."
 				: "Send actionable instructions, dependencies, ownership conflicts or urgent risks to another agent.",
 		promptSnippet:
 			ports.canManageChildren !== false
@@ -186,6 +194,19 @@ export function registerControlTools(pi: ExtensionAPI, ports: ControlToolsPorts)
 				return ports.toErrorResult(
 					`${atId(target)} is not waiting for an ask_parent answer; use a normal instruction instead.`,
 				);
+			if (
+				!ports.hasParent &&
+				target !== "@parent" &&
+				!ports.registry.lookup(target) &&
+				(!params.kind || params.kind === "instruction")
+			) {
+				try {
+					const resumed = await ports.resumeCompleted?.(target, message, _signal, ctx);
+					if (resumed) return resumed;
+				} catch (error) {
+					return ports.toErrorResult(error);
+				}
+			}
 			const r = await ports.routeMessage(
 				{ to: target, from: ports.agentId, message, sentAt: Date.now(), ...(params.kind ? { kind: params.kind } : {}) },
 				true,

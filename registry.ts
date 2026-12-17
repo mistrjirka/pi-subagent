@@ -26,17 +26,15 @@ import { AgentNameAllocator } from "./agent-name-allocator.js";
 import type { AgentCompletion } from "./agent-process.js";
 import { AgentWaitCoordinator } from "./agent-wait-coordinator.js";
 import { DiagnosticDeduplicator } from "./diagnostic-dedup.js";
-import { type AgentMessage, type AgentQuestion, type RouteDecision, routeMessage } from "./protocol.js";
+import { type AgentMessage, type RouteDecision, routeMessage } from "./protocol.js";
 import type { PendingAnnouncement } from "./registry-contracts.js";
 import {
 	type AgentRegistryDeps,
 	type AgentSettlement,
 	type AgentWaitEvent,
-	type AgentWaitMessage,
 	ANCESTOR_IDS_ENV,
 	parseAncestorIds,
 	type RegisteredAgent,
-	type WidgetSurface,
 } from "./registry-contracts.js";
 import { checkpointRoster, describeMessageTargets } from "./registry-roster.js";
 import { SupervisionService } from "./supervision.js";
@@ -110,8 +108,7 @@ export class AgentRegistry {
 	/** Track a background agent: registry entry + widget row. */
 	register(agent: RegisteredAgent, status: "running" | "idle" = "running"): void {
 		if (this.closing) throw new Error("Cannot register a child in a closing session.");
-		this.settlements.delete(agent.agentId);
-		this.deliveredParentProgress.delete(agent.agentId);
+		this.clearSettlement(agent.agentId);
 		this.agents.set(agent.agentId, agent);
 		this.getWidget()?.add(agent, status);
 		if (status === "running") this.noteChildStarted(agent);

@@ -7,9 +7,10 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import type { WaitHistoryState } from "./wait-history.js";
 
 export interface RecoveryRecord {
 	version: 1;
@@ -152,6 +153,54 @@ export class RecoveryStore {
 		return record;
 	}
 
+	/** Resolve only a completed direct child on the current parent branch.
+ Older nonresident children have a spawn receipt and session but no recovery record. */
+	completedChild(state: WaitHistoryState, cwd: string): RecoveryRecord | undefined {
+		if (state.state !== "completed") return;
+		if (state.recoveryId) {
+			const record = this.read(state.recoveryId);
+			if (state.sessionPath && this.verifySessionPath(state.sessionPath) !== record.sessionPath)
+				throw new Error("Saved child session mismatch");
+			return record;
+		}
+		if (!state.sessionPath || !state.profile) return;
+		const sessionPath = this.verifySessionPath(state.sessionPath);
+		const fd = fs.openSync(sessionPath, "r");
+		try {
+			const buf = Buffer.alloc(16384);
+			const header = JSON.parse(buf.toString("utf8", 0, fs.readSync(fd, buf)).split("\n")[0]);
+			if (header.type !== "session" || canonical(header.cwd) !== canonical(cwd))
+				throw new Error("Child transcript belongs to another project");
+		} finally {
+			fs.closeSync(fd);
+		}
+		// All parents importing the same historical transcript must compete for one lease.
+		const id = createHash("sha256")
+			.update(sessionPath)
+			.digest("hex")
+			.slice(0, 32)
+			.replace(/^(........)(....)(....)(....)(............)$/, "$1-$2-$3-$4-$5");
+		this.directories();
+		const record: RecoveryRecord = {
+			version: 1,
+			id,
+			cwd: canonical(cwd),
+			branch: branchAt(cwd),
+			profile: state.profile,
+			label: state.label ?? state.profile,
+			model: state.model ?? "inherited",
+			sessionPath,
+			updatedAt: new Date().toISOString(),
+			ownerPid: null,
+			status: "suspended",
+		};
+		try {
+			fs.writeFileSync(this.recordPath(id), JSON.stringify(record), { flag: "wx", mode: 0o600 });
+		} catch (e) {
+			if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+		}
+		return this.read(id);
+	}
 	private claim(id: string): void {
 		this.directories();
 		const file = this.leasePath(id);

@@ -4,6 +4,8 @@ import { Type } from "typebox";
 import type { RecoveryStore } from "./recovery.js";
 import type { AgentRegistry } from "./registry.js";
 
+import { readWaitHistory } from "./wait-history.js";
+
 const DiscoveryParamsSchema = Type.Object({
 	limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
 });
@@ -15,7 +17,7 @@ type ToolError = {
 };
 
 export type DiscoveryToolsPorts = {
-	registry: Pick<AgentRegistry, "describeMessageTargets">;
+	registry: Pick<AgentRegistry, "describeMessageTargets"> & Partial<Pick<AgentRegistry, "lookup" | "peekSettlement">>;
 	recovery?: RecoveryStore | undefined;
 	toErrorResult: (error: unknown) => ToolError;
 };
@@ -30,17 +32,34 @@ export function registerDiscoveryTools(pi: ExtensionAPI, ports: DiscoveryToolsPo
 		description:
 			"Read-only list of running, waiting, resident/idle and recently finished direct child agents in this Pi process. Use before spawning when an appropriate idle implementer may already exist, after compaction or when an agent id is uncertain. " +
 			(ports.recovery
-				? "After a Pi restart use agent_recover for saved persistent sessions instead."
+				? "Includes completed children from this session after restart. Resume by name with agent_send."
 				: "Only current-process children are available.") +
 			"",
 		promptSnippet: "Find idle agents for reuse and rediscover direct children after context compaction",
 		parameters: DiscoveryParamsSchema,
-		async execute(_callId, raw) {
+		async execute(_callId, raw, _signal, _onUpdate, ctx) {
 			const requested = raw.limit;
 			const limit =
 				typeof requested === "number" && Number.isSafeInteger(requested) ? Math.max(1, Math.min(100, requested)) : 20;
+			let text = ports.registry.describeMessageTargets("", limit);
+			if (ports.recovery) {
+				const history = readWaitHistory(ctx.sessionManager.getBranch());
+				const saved = [...history.values()]
+					.filter(
+						(s) =>
+							s.state === "completed" &&
+							(s.recoveryId || (s.sessionPath && s.profile)) &&
+							!ports.registry.lookup?.(s.agentId) &&
+							!ports.registry.peekSettlement?.(s.agentId),
+					)
+					.slice(-limit);
+				if (saved.length)
+					text +=
+						"\nSaved in this session: " +
+						saved.map((s) => `@${s.agentId} (${s.label ?? s.profile ?? "completed"})`).join(", ");
+			}
 			return {
-				content: [{ type: "text", text: ports.registry.describeMessageTargets("", limit) }],
+				content: [{ type: "text", text }],
 				details: { limit },
 			};
 		},

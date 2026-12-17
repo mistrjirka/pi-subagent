@@ -10,6 +10,9 @@ export interface WaitHistoryState {
 	state: ChildState;
 	sessionPath?: string;
 	recoveryId?: string;
+	profile?: string;
+	model?: string;
+	label?: string;
 	generation?: number;
 	receiptId?: string;
 	output?: string;
@@ -52,12 +55,18 @@ export function readWaitHistory(entries: readonly unknown[]): Map<string, WaitHi
 		const prior = reset ? undefined : states.get(agentId);
 		const sessionPath = str(data.sessionPath ?? data.session_path) ?? prior?.sessionPath;
 		const recoveryId = str(data.recoveryId) ?? prior?.recoveryId;
+		const profile = str(data.profile) ?? prior?.profile;
+		const model = str(data.model) ?? prior?.model;
+		const label = str(data.label) ?? prior?.label;
 		const generation =
 			typeof data.generation === "number" ? data.generation : state === "running" ? undefined : prior?.generation;
 		const receiptId = str(data.receiptId) ?? (state === "running" ? undefined : prior?.receiptId);
 		states.set(agentId, {
 			agentId,
 			state,
+			...(profile ? { profile } : {}),
+			...(model ? { model } : {}),
+			...(label ? { label } : {}),
 			...(sessionPath ? { sessionPath } : {}),
 			...(recoveryId ? { recoveryId } : {}),
 			...(generation !== undefined ? { generation } : {}),
@@ -113,6 +122,13 @@ export function readWaitHistory(entries: readonly unknown[]): Map<string, WaitHi
 				const recoveryId =
 					str(details.recoveryId) ?? first?.match(/Recovery id: ([a-f0-9-]{36}) \(list with agent_recover\)/i)?.[1];
 				const data = { ...details, recoveryId };
+				const existing = states.get(name);
+				if (existing && journaled.has(name))
+					Object.assign(existing, {
+						...(str(details.profile) ? { profile: details.profile } : {}),
+						...(str(details.model) ? { model: details.model } : {}),
+						...(str(details.label) ? { label: details.label } : {}),
+					});
 				if (!journaled.has(name)) {
 					const prior = states.get(name);
 					// A background launch receipt contains no final answer, even if the worker finished very quickly.
